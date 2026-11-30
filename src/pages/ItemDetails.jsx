@@ -15,7 +15,9 @@ import {
   Share2,
 } from 'lucide-react'
 import { Button, Card, Img, StatusPill } from '../components/ui.jsx'
+import { fetchMyClaims, submitClaim } from '../data/claimsApi.js'
 import { fetchItem } from '../data/itemsApi.js'
+import { supabase } from '../lib/supabase.js'
 
 function optionalText(value) {
   return typeof value === 'string' ? value.trim() : ''
@@ -71,6 +73,17 @@ function ItemPhoto({ item }) {
   )
 }
 
+const SAVED_ITEMS_KEY = 'retrace:saved-items'
+
+function readSavedItems() {
+  try {
+    const value = JSON.parse(localStorage.getItem(SAVED_ITEMS_KEY) || '[]')
+    return Array.isArray(value) ? value.filter((entry) => entry && typeof entry === 'object') : []
+  } catch {
+    return []
+  }
+}
+
 function Fact({ icon: Icon, label, value }) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -85,21 +98,36 @@ function Fact({ icon: Icon, label, value }) {
   )
 }
 
+function CustodyPill({ status }) {
+  const labels = {
+    pending_turnover: 'Pending turnover',
+    in_custody: 'In office custody',
+    claimed: 'Claimed',
+  }
+  return <span className="inline-flex items-center rounded-full bg-chip px-2.5 py-[5px] text-[11px] text-ink">{labels[status] ?? status}</span>
+}
+
 export default function ItemDetails() {
   const { id } = useParams()
+  return <ItemDetailsContent key={id} id={id} />
+}
+
+function ItemDetailsContent({ id }) {
   const [itemState, setItemState] = useState({ id: null, item: null, loading: true, error: '' })
   const { item, loading, error: loadError } = itemState
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState(() => readSavedItems().some((savedItem) => savedItem.id === id))
   const [copied, setCopied] = useState(false)
-  // Temporary feedback only: this placeholder does not submit a claim (RT-9).
-  const [claimed, setClaimed] = useState(false)
+  const [claimOpen, setClaimOpen] = useState(false)
+  const [existingClaim, setExistingClaim] = useState(null)
+  const [claimForm, setClaimForm] = useState({ lostPlace: '', lostDate: '', lostTime: '', identifyingDetails: '', evidence: null })
+  const [claimError, setClaimError] = useState('')
+  const [claimNotice, setClaimNotice] = useState('')
+  const [claimSubmitting, setClaimSubmitting] = useState(false)
   const shareFeedback = useRef(null)
   useEffect(() => {
     const feedback = { active: true, timer: null }
     shareFeedback.current = feedback
-    setSaved(false)
     setCopied(false)
-    setClaimed(false)
     return () => {
       feedback.active = false
       clearTimeout(feedback.timer)
@@ -124,6 +152,24 @@ export default function ItemDetails() {
     return () => { active = false }
   }, [id])
 
+  useEffect(() => {
+    if (!item || item.status !== 'found' || !supabase) return
+    let active = true
+    supabase.auth.getUser().then(async ({ data }) => {
+      if (!data.user) return
+      try {
+        const claims = await fetchMyClaims()
+        const match = claims.find((claim) => claim.item_id === item.id)
+        if (active) setExistingClaim(match ?? null)
+      } catch (error) {
+        console.error('Unable to load your claim:', error)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [item])
+
   if (itemState.id !== id || loading) return <p role="status" className="text-sm text-muted">Loading item...</p>
   if (loadError) return <p role="alert" className="text-sm text-red-700">{loadError}</p>
 
@@ -142,6 +188,8 @@ export default function ItemDetails() {
   const detailPlace = optionalText(item.detailPlace) || optionalText(item.detail_place) || optionalText(item.place) || 'Location not provided'
   const collectionPoint = optionalText(item.collectionPoint) || optionalText(item.collection_point)
   const hours = optionalText(item.hours)
+
+  const claimable = found && item.custody_status === 'in_custody'
 
   const share = async () => {
     const url = window.location.href
@@ -163,6 +211,47 @@ export default function ItemDetails() {
     }
   }
 
+  const toggleSaved = () => {
+    const savedItems = readSavedItems()
+    const nextSaved = !saved
+    const nextItems = nextSaved
+      ? [...savedItems.filter((savedItem) => savedItem.id !== item.id), item]
+      : savedItems.filter((savedItem) => savedItem.id !== item.id)
+    try {
+      localStorage.setItem(SAVED_ITEMS_KEY, JSON.stringify(nextItems))
+      setSaved(nextSaved)
+    } catch (error) {
+      console.error('Unable to save item:', error)
+    }
+  }
+
+  const updateClaim = (key) => (event) => {
+    setClaimForm((current) => ({ ...current, [key]: key === 'evidence' ? event.target.files?.[0] ?? null : event.target.value }))
+    setClaimError('')
+  }
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setClaimSubmitting(true)
+    setClaimError('')
+    setClaimNotice('')
+    try {
+      if (claimForm.evidence && (!/^image\/(jpeg|png)$/.test(claimForm.evidence.type) || claimForm.evidence.size > 5 * 1024 * 1024)) {
+        throw new Error('Supporting evidence must be a JPG or PNG smaller than 5 MB.')
+      }
+      const claim = await submitClaim({ itemId: item.id, ...claimForm })
+      setExistingClaim(claim)
+      setClaimOpen(false)
+      setClaimNotice('Your claim is pending review. Campus staff will contact you through the system.')
+      setClaimForm({ lostPlace: '', lostDate: '', lostTime: '', identifyingDetails: '', evidence: null })
+    } catch (error) {
+      console.error('Unable to submit claim:', error)
+      setClaimError(error.message || 'Unable to submit your claim.')
+    } finally {
+      setClaimSubmitting(false)
+    }
+  }
+
   return (
     <>
       <nav aria-label="Breadcrumb" className="flex items-center gap-[9px] text-xs">
@@ -175,6 +264,7 @@ export default function ItemDetails() {
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <StatusPill status={item.status} />
+            {found && item.custody_status && <CustodyPill status={item.custody_status} />}
             <span className="text-[11px] text-muted">ITEM #{item.id}</span>
           </div>
           <h1 className="text-[28px] font-semibold text-ink sm:text-[32px]">{item.name}</h1>
@@ -183,7 +273,7 @@ export default function ItemDetails() {
           </p>
         </div>
         <div className="flex gap-2.5">
-          <Button variant="outline" onClick={() => setSaved((s) => !s)} aria-pressed={saved}>
+          <Button variant="outline" onClick={toggleSaved} aria-pressed={saved}>
             <Bookmark size={17} className={saved ? 'fill-ink' : ''} />
             {saved ? 'Saved' : 'Save item'}
           </Button>
@@ -221,21 +311,38 @@ export default function ItemDetails() {
           <Card className="flex flex-col gap-5 p-7">
             <div className="flex flex-col gap-2.5">
               <p className="text-[11px] font-semibold tracking-wide text-brand uppercase">
-                {found ? 'Available to claim' : 'Still missing'}
+                {found ? (claimable ? 'Available to claim' : item.custody_status === 'claimed' ? 'Item claimed' : 'Awaiting office custody') : 'Still missing'}
               </p>
               <p className="text-[25px] text-ink">{found ? 'Look familiar?' : 'Seen this item?'}</p>
               <p className="text-[13px] leading-[1.7] text-muted">
                 {found
-                  ? 'If this belongs to you, send a claim with a few details only the owner would know.'
+                  ? claimable ? 'If this belongs to you, send a claim with a few details only the owner would know.' : 'The office must confirm receipt before ownership claims can be submitted.'
                   : 'If you’ve spotted it, let campus staff know so it can find its way back to its owner.'}
               </p>
             </div>
 
             {found ? (
-              <Button className="w-full" disabled={claimed} onClick={() => setClaimed(true)}>
-                {claimed ? <Check size={17} /> : <ArrowRight size={17} />}
-                {claimed ? 'Claim sent' : 'This is my item'}
-              </Button>
+              <>
+                <Button className="w-full" disabled={!claimable || Boolean(existingClaim)} onClick={() => setClaimOpen((open) => !open)}>
+                  {existingClaim ? <Check size={17} /> : <ArrowRight size={17} />}
+                  {existingClaim ? `Claim ${existingClaim.status.replace('_', ' ')}` : claimable ? 'Claim this item' : item.custody_status === 'claimed' ? 'Item already claimed' : 'Awaiting office confirmation'}
+                </Button>
+                {claimNotice && <p role="status" className="rounded-lg bg-found px-3 py-2 text-xs text-forest">{claimNotice} <Link to="/claims" className="font-semibold underline">View my claims</Link></p>}
+                {claimOpen && claimable && !existingClaim && (
+                  <form onSubmit={submit} className="flex flex-col gap-4 border-t border-line pt-5">
+                    <p className="text-xs leading-relaxed text-muted">Share details only the owner would know. A description match alone does not guarantee approval.</p>
+                    <label className="flex flex-col gap-2 text-xs text-ink">Where did you lose it?<input required value={claimForm.lostPlace} onChange={updateClaim('lostPlace')} className="min-h-10 rounded-lg border border-line px-3 outline-none focus:border-brand" /></label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-2 text-xs text-ink">Date lost<input required type="date" max={new Date().toISOString().slice(0, 10)} value={claimForm.lostDate} onChange={updateClaim('lostDate')} className="min-h-10 rounded-lg border border-line px-3 outline-none focus:border-brand" /></label>
+                      <label className="flex flex-col gap-2 text-xs text-ink">Approximate time<input required type="time" value={claimForm.lostTime} onChange={updateClaim('lostTime')} className="min-h-10 rounded-lg border border-line px-3 outline-none focus:border-brand" /></label>
+                    </div>
+                    <label className="flex flex-col gap-2 text-xs text-ink">Private identifying details<textarea required rows={4} value={claimForm.identifyingDetails} onChange={updateClaim('identifyingDetails')} placeholder="Include a mark, contents, serial number, or other private detail." className="rounded-lg border border-line px-3 py-2 outline-none focus:border-brand" /></label>
+                    <label className="flex flex-col gap-2 text-xs text-ink">Supporting image <input type="file" accept="image/jpeg,image/png" onChange={updateClaim('evidence')} className="text-xs text-muted" /></label>
+                    {claimError && <p role="alert" className="text-xs text-red-700">{claimError}</p>}
+                    <Button type="submit" disabled={claimSubmitting}>{claimSubmitting ? 'Submitting…' : 'Submit claim for review'}</Button>
+                  </form>
+                )}
+              </>
             ) : (
               <Button as={Link} to="/report" className="w-full">
                 <ArrowRight size={17} />

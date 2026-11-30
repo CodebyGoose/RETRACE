@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, Search } from 'lucide-react'
 import { Button, Card, ItemCard, PageIntro, Select } from '../components/ui.jsx'
 import { fetchItems } from '../data/itemsApi.js'
-import { REF_DATE } from '../data/items.js'
 
 const DATE_OPTIONS = [
   { label: 'Any time', days: Infinity },
@@ -18,12 +17,13 @@ const TABS = [
   { key: 'lost', label: 'Lost' },
 ]
 
-const PAGE_SIZE = 6
+const PAGE_SIZE = 9
 
 export default function Browse() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const [draft, setDraft] = useState(q)
+  useEffect(() => { setDraft(q) }, [q])
   const [cats, setCats] = useState([]) // empty = all categories
   const [location, setLocation] = useState('')
   const [dateIdx, setDateIdx] = useState(0)
@@ -35,21 +35,34 @@ export default function Browse() {
   const [loadError, setLoadError] = useState('')
   useEffect(() => {
     let active = true
+    let inFlight = false
     async function loadItems() {
+      if (inFlight) return
+      inFlight = true
       try {
         const fetchedItems = await fetchItems()
-        if (active) setItems(fetchedItems)
+        if (active) {
+          setItems(fetchedItems)
+          setLoadError('')
+        }
       } catch (error) {
         if (active) {
           console.error('Unable to load items:', error)
           setLoadError('Unable to load items right now.')
         }
       } finally {
+        inFlight = false
         if (active) setIsLoading(false)
       }
     }
     loadItems()
-    return () => { active = false }
+    const interval = window.setInterval(loadItems, 15000)
+    window.addEventListener('focus', loadItems)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      window.removeEventListener('focus', loadItems)
+    }
   }, [])
   const categories = [...new Set(items.map((item) => item.category))]
   const locations = [...new Set(items.map((item) => item.place))]
@@ -66,10 +79,11 @@ export default function Browse() {
         return [i.name, i.description, i.place, i.category].join(' ').toLowerCase().includes(needle)
       })
       .filter((i) => {
-        const days = (REF_DATE - new Date(i.date + 'T00:00:00')) / 86400000
-        return days <= maxDays
+        if (maxDays === Infinity) return true
+        const days = (new Date() - new Date(i.date + 'T00:00:00')) / 86400000
+        return days >= 0 && days <= maxDays
       })
-      .sort((a, b) => (sort === 'newest' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)))
+      .sort((a, b) => (sort === 'newest' ? String(b.date ?? '').localeCompare(String(a.date ?? '')) : String(a.date ?? '').localeCompare(String(b.date ?? ''))))
   }, [items, q, cats, location, dateIdx, tab, sort])
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE)
@@ -277,7 +291,7 @@ export default function Browse() {
             </Card>
           )}
 
-          <nav aria-label="Pagination" className="flex items-center justify-between pt-1">
+          {totalPages > 1 && <nav aria-label="Pagination" className="flex items-center justify-between pt-1">
             <Button type="button" variant="outline" disabled={isLoading || !!loadError || currentPage === 1} onClick={() => setPage(currentPage - 1)}>
               <ArrowLeft size={17} />
               Previous
@@ -308,7 +322,7 @@ export default function Browse() {
               Next
               <ArrowRight size={17} />
             </Button>
-          </nav>
+          </nav>}
         </section>
       </div>
     </>
