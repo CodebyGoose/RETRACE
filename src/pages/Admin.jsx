@@ -13,21 +13,12 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react'
-import { Button, Card, Field, PageIntro, Select, StatusPill, inputClass } from '../components/ui.jsx'
+import { Button, Card, PageIntro, StatusPill, inputClass } from '../components/ui.jsx'
 import { confirmTurnover, fetchAdminData, releaseClaim, reviewClaim } from '../data/claimsApi.js'
 import { deleteUser } from '../data/adminApi.js'
 import { deleteItem } from '../data/itemsApi.js'
 import { isAdmin } from '../lib/auth.js'
 import { supabase } from '../lib/supabase.js'
-
-const EMPTY_STUDENT = {
-  email: '',
-  studentId: '',
-  firstName: '',
-  lastName: '',
-  department: '',
-  temporaryPassword: '',
-}
 
 const numberFormat = new Intl.NumberFormat('en-US')
 
@@ -40,13 +31,11 @@ export default function Admin() {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [creating, setCreating] = useState(false)
   const [deletingUserId, setDeletingUserId] = useState('')
   const [userSearch, setUserSearch] = useState('')
   const [claimNotes, setClaimNotes] = useState({})
   const [claimPoints, setClaimPoints] = useState({})
   const [releaseIds, setReleaseIds] = useState({})
-  const [student, setStudent] = useState(EMPTY_STUDENT)
 
   const loadDashboard = async (showRefresh = false) => {
     if (showRefresh) setRefreshing(true)
@@ -163,54 +152,19 @@ export default function Admin() {
     }
   }
 
-  const updateStudent = (key) => (event) => {
-    setStudent((current) => ({ ...current, [key]: event.target.value }))
-    setNotice('')
-    setError('')
-  }
-
-  const createStudent = async (event) => {
-    event.preventDefault()
-    setCreating(true)
-    setNotice('')
+  const removeUser = async (user) => {
+    if (!window.confirm(`Delete the account for ${user.email}? This cannot be undone.`)) return
+    setDeletingUserId(user.id)
     setError('')
     try {
-      const { error: functionError } = await supabase.functions.invoke('create-student', { body: student })
-      if (functionError) throw functionError
-      setNotice(`Account created for ${student.email}. A one-time password setup email has been sent.`)
-      setStudent(EMPTY_STUDENT)
-      await loadDashboard(true)
-    } catch (createError) {
-      console.error('Unable to create student account:', createError)
-      let message = createError.message || 'Unable to create the student account.'
-      const response = createError.context
-      if (response && typeof response.clone === 'function') {
-        try {
-          const body = await response.clone().json()
-          if (body?.error) message = body.error
-        } catch {
-          // Keep the SDK error when the function did not return JSON.
-        }
-
-        const removeUser = async (user) => {
-          if (!window.confirm(`Delete the account for ${user.email}? This cannot be undone.`)) return
-          setDeletingUserId(user.id)
-          setError('')
-          try {
-            await deleteUser(user.id)
-            setUsers((current) => current.filter((entry) => entry.id !== user.id))
-            setNotice(`Account for ${user.email} was deleted.`)
-          } catch (deleteError) {
-            console.error('Unable to delete user account:', deleteError)
-            setError(deleteError.message || 'Unable to delete the user account.')
-          } finally {
-            setDeletingUserId('')
-          }
-        }
-      }
-      setError(message)
+      await deleteUser(user.id)
+      setUsers((current) => current.filter((entry) => entry.id !== user.id))
+      setNotice(`Account for ${user.email} was deleted.`)
+    } catch (deleteError) {
+      console.error('Unable to delete user account:', deleteError)
+      setError(deleteError.message || 'Unable to delete the user account.')
     } finally {
-      setCreating(false)
+      setDeletingUserId('')
     }
   }
 
@@ -228,7 +182,7 @@ export default function Admin() {
               ['Overview', 'overview'],
               ['Operations', 'operations'],
               ['Community', 'community'],
-              ['Create account', 'create-account'],
+              ['Student setup', 'student-setup'],
               ['Recent reports', 'reports'],
             ].map(([label, id]) => (
               <a key={id} href={`#${id}`} className="shrink-0 rounded-lg bg-page px-3.5 py-2.5 text-xs text-muted hover:bg-chip hover:text-ink">
@@ -422,20 +376,15 @@ export default function Admin() {
         {filteredUsers.length > 8 && <p className="text-xs text-muted">Showing 8 of {filteredUsers.length} matching users.</p>}
       </Card>
 
-      <Card id="create-account" className="flex scroll-mt-32 flex-col gap-5 p-7">
+      <Card id="student-setup" className="flex scroll-mt-32 flex-col gap-5 p-7">
         <div className="flex items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-chip text-brand"><UserPlus size={19} /></span>
-          <div><h2 className="text-lg font-semibold text-ink">Create a student account</h2><p className="text-xs text-muted">Create an account with a university email and temporary password.</p></div>
+          <div><h2 className="text-lg font-semibold text-ink">Set up student accounts</h2><p className="text-xs text-muted">Create Auth users in Supabase, then add student details in one SQL batch.</p></div>
         </div>
-        <form onSubmit={createStudent} className="grid gap-5 sm:grid-cols-2">
-          <Field label="University email" htmlFor="student-email"><input id="student-email" type="email" required value={student.email} onChange={updateStudent('email')} placeholder="student@ua.edu.ph" className={inputClass} /></Field>
-          <Field label="Student ID number" htmlFor="student-id"><input id="student-id" required value={student.studentId} onChange={updateStudent('studentId')} placeholder="e.g. 2026-12345" className={inputClass} /></Field>
-          <Field label="First name" htmlFor="student-first-name"><input id="student-first-name" required value={student.firstName} onChange={updateStudent('firstName')} className={inputClass} /></Field>
-          <Field label="Last name" htmlFor="student-last-name"><input id="student-last-name" required value={student.lastName} onChange={updateStudent('lastName')} className={inputClass} /></Field>
-          <Field label="Department" htmlFor="student-department"><Select id="student-department" required value={student.department} onChange={updateStudent('department')} placeholder="Select a department" options={['BS Computer Engineering', 'BS Information Technology', 'BS Nursing', 'BS Accountancy', 'AB Communication', 'BS Education']} /></Field>
-          <Field label="Temporary password" htmlFor="student-password" help="The student must replace this password after their first login."><input id="student-password" type="password" minLength={8} required value={student.temporaryPassword} onChange={updateStudent('temporaryPassword')} className={inputClass} /></Field>
-          <div className="flex items-end sm:justify-end"><Button type="submit" disabled={creating}>{creating ? 'Creating account…' : 'Create account'}</Button></div>
-        </form>
+        <ol className="list-inside list-decimal space-y-2 text-sm leading-relaxed text-muted">
+          <li>Create and confirm each user under Supabase <strong className="font-semibold text-ink">Authentication → Users</strong> with their university email and temporary password.</li>
+          <li>In the SQL Editor, edit and run <code className="rounded bg-page px-1.5 py-0.5 text-ink">supabase/student-profiles.sql</code> to attach student details and require a password change at first login.</li>
+        </ol>
       </Card>
 
       <Card id="reports" className="flex scroll-mt-32 flex-col gap-5 p-6">
