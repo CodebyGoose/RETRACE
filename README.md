@@ -1,3 +1,8 @@
+> Development collaboration: follow [Development and release](supabase/DEVELOPMENT-RELEASE.md).
+> Production credentials and a verified backup are not prerequisites for committing
+> or pushing Development. Main remains a separate, team-approved release gate.
+> Historical checkpoint reports retain the previously accepted implementation/test evidence.
+
 # RETRACE
 
 ## Lost and found for the University of the Assumption
@@ -18,7 +23,7 @@ language, generous spacing, and an editorial layout that keeps actions and evide
 - Report a lost or found item with a photo and campus details.
 - Have the report automatically associated with the authenticated account.
 - See found items without exposing the finder’s identity.
-- Submit an ownership claim only after a found item is confirmed in office custody.
+- Submit an ownership claim before or after turnover; approval requires confirmed office custody.
 - Provide private identifying details and optional supporting evidence.
 - Track reports and claim decisions from the account and claims pages.
 - Receive password recovery emails.
@@ -176,14 +181,15 @@ Sign out and back in after changing the role so the refreshed JWT contains the u
 Create and confirm each student under **Authentication → Users** with their university email and a
 temporary password. Then edit the student rows in
 [`supabase/student-profiles.sql`](./supabase/student-profiles.sql) and run the entire script in the
-SQL Editor. It updates the matching Auth users with their student ID, name, department, and
-`must_change_password` flag. The script stops without updating anything if a listed Auth user does
+SQL Editor after the workflow migration. It stores the independently verified student ID in
+`university_identities`, and updates name, department and `must_change_password` metadata. The script stops without updating anything if a listed Auth user does
 not exist.
 
 The SQL script does not create Auth users or store passwords; Supabase Auth manages those. The
 `must_change_password` flag sends the student to the password-change screen after their first login.
-If the old `create-student` Edge Function was already deployed, remove it from the linked project
-with `npx supabase functions delete create-student`.
+If the obsolete `create-student` Edge Function is still deployed, follow the reviewed
+[Checkpoint 7 rollout plan](supabase/CLAIM-WORKFLOW-CHECKPOINT-7.md) before removing it.
+Confirm remaining callers and deployed endpoint mappings; do not remove hosted functions during inspection.
 
 ### 4. Deploy Edge Functions
 
@@ -200,6 +206,7 @@ Deploy the functions:
 npx supabase functions deploy list-users
 npx supabase functions deploy list-admin-data
 npx supabase functions deploy delete-user
+npx supabase functions deploy get-claim-evidence
 ```
 
 The functions use Supabase server-side credentials automatically. Those credentials must never
@@ -280,4 +287,4 @@ npm run assets    # Download design assets into public/images
 ## Contributors
 
 - [Zz3enith](https://github.com/Zz3enith)
-  
+

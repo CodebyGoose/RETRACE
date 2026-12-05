@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, CircleHelp, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { Button, Field, Img, inputClass } from '../components/ui.jsx'
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js'
@@ -7,6 +7,7 @@ import { isAdmin } from '../lib/auth.js'
 
 export default function Login() {
   const navigate = useNavigate()
+  const { state } = useLocation()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
@@ -17,6 +18,25 @@ export default function Login() {
   const [forgotNotice, setForgotNotice] = useState('')
   const [forgotSubmitting, setForgotSubmitting] = useState(false)
 
+  const sendPasswordReset = async () => {
+    setError('')
+    setForgotNotice('')
+    if (!identifier.trim() || !identifier.includes('@')) {
+      setError('Enter your university email first.')
+      return
+    }
+    setForgotSubmitting(true)
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(identifier.trim(), {
+      redirectTo: `${window.location.origin}/change-password`,
+    })
+    setForgotSubmitting(false)
+    if (resetError) {
+      setError(resetError.message)
+      return
+    }
+    setForgotNotice('Check your university email for a password reset link.')
+  }
+
   const submit = async (e) => {
     e.preventDefault()
     setError('')
@@ -25,24 +45,6 @@ export default function Login() {
       return
     }
 
-    const sendPasswordReset = async () => {
-      setError('')
-      setForgotNotice('')
-      if (!identifier.trim() || !identifier.includes('@')) {
-        setError('Enter your university email first.')
-        return
-      }
-      setForgotSubmitting(true)
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(identifier.trim(), {
-        redirectTo: `${window.location.origin}/change-password`,
-      })
-      setForgotSubmitting(false)
-      if (resetError) {
-        setError(resetError.message)
-        return
-      }
-      setForgotNotice('Check your university email for a password reset link.')
-    }
     setSubmitting(true)
     const { error: authError } = await supabase.auth.signInWithPassword({
       email: identifier,
@@ -56,7 +58,7 @@ export default function Login() {
     const { data: userData } = await supabase.auth.getUser()
     navigate(userData.user?.user_metadata?.must_change_password
       ? '/change-password'
-      : isAdmin(userData.user) ? '/admin' : '/home')
+      : typeof state?.from === 'string' && state.from.startsWith('/') && !state.from.startsWith('//') ? state.from : isAdmin(userData.user) ? '/admin' : '/home')
   }
 
   return (

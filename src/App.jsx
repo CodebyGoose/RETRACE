@@ -10,6 +10,7 @@ import Account from './pages/Account.jsx'
 import Admin from './pages/Admin.jsx'
 import ChangePassword from './pages/ChangePassword.jsx'
 import MyClaims from './pages/MyClaims.jsx'
+import { SessionProvider, RequireSession } from './lib/Session.jsx'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -21,7 +22,7 @@ function ScrollToTop() {
 
 export default function App() {
   return (
-    <>
+    <SessionProvider>
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Login />} />
@@ -29,15 +30,19 @@ export default function App() {
           <Route path="/home" element={<Home />} />
           <Route path="/browse" element={<Browse />} />
           <Route path="/items/:id" element={<ItemDetails />} />
-          <Route path="/report" element={<ReportItem />} />
-          <Route path="/account" element={<Account />} />
-          <Route path="/account/reports" element={<Account />} />
-          <Route path="/claims" element={<MyClaims />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/change-password" element={<ChangePassword />} />
+          <Route element={<RequireSession />}>
+            <Route path="/report" element={<ReportItem />} />
+            <Route path="/account" element={<Account />} />
+            <Route path="/account/reports" element={<Account />} />
+            <Route path="/claims" element={<MyClaims />} />
+            <Route path="/change-password" element={<ChangePassword />} />
+          </Route>
+          <Route element={<RequireSession admin />}>
+            <Route path="/admin" element={<Admin />} />
+          </Route>
         </Route>
         <Route path="*" element={<Login />} />
       </Routes>
-    </>
+    </SessionProvider>
   )
 }

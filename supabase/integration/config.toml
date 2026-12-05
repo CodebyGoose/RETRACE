@@ -1,0 +1,45 @@
+# LOCAL DISPOSABLE PROJECT ONLY. Not linked to any hosted project.
+project_id = "retrace-checkpoint6-local"
+[api]
+enabled = true
+port = 64321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+auto_expose_new_tables = false
+[db]
+port = 64322
+shadow_port = 64320
+major_version = 17
+[db.seed]
+enabled = false
+[studio]
+enabled = true
+port = 64323
+api_url = "http://127.0.0.1:64321"
+[local_smtp]
+enabled = true
+port = 64324
+[storage]
+enabled = true
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:5179"
+additional_redirect_urls = ["http://127.0.0.1:5179/change-password"]
+enable_signup = false
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+inspector_port = 64883
+deno_version = 2
+[analytics]
+enabled = false
+port = 64327
+backend = "postgres"
+[functions.list-admin-data]
+verify_jwt = true
+[functions.list-users]
+verify_jwt = true
+[functions.delete-user]
+verify_jwt = true
+[functions.get-claim-evidence]
+verify_jwt = true

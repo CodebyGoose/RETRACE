@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Activity,
   ArrowUpRight,
@@ -18,17 +18,26 @@ import { confirmTurnover, fetchAdminData, releaseClaim, reviewClaim } from '../d
 import { deleteUser } from '../data/adminApi.js'
 import { deleteItem } from '../data/itemsApi.js'
 import { isAdmin } from '../lib/auth.js'
-import { supabase } from '../lib/supabase.js'
+import { useSession } from '../lib/Session.jsx'
+import { useRefreshable } from '../lib/useRefreshable.js'
+import { validateDecision } from '../lib/workflow.js'
+import ClaimEvidence from '../components/ClaimEvidence.jsx'
 
 const numberFormat = new Intl.NumberFormat('en-US')
 
 export default function Admin() {
-  const navigate = useNavigate()
-  const [items, setItems] = useState([])
-  const [users, setUsers] = useState([])
-  const [claims, setClaims] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
+  const { user } = useSession()
+  const dashboard = useRefreshable(fetchAdminData, `admin:${user?.id}`, { enabled: isAdmin(user), privateData: true })
+  const { loading, refreshing } = dashboard
+  const items = dashboard.data?.items ?? []
+  const users = dashboard.data?.users ?? []
+  const conflicts = new Set(dashboard.data?.conflictedItemIds ?? [])
+  const isConflicted = claim => claim.claimant_id === user?.id || conflicts.has(claim.item_id)
+  const claims = (dashboard.data?.claims ?? []).filter(claim => !isConflicted(claim))
+  const loadDashboard = () => dashboard.refresh()
+  const [pendingAction, setPendingAction] = useState('')
+  const actionLock = useRef(false)
+  const [idChecked, setIdChecked] = useState({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [deletingUserId, setDeletingUserId] = useState('')
@@ -36,32 +45,6 @@ export default function Admin() {
   const [claimNotes, setClaimNotes] = useState({})
   const [claimPoints, setClaimPoints] = useState({})
   const [releaseIds, setReleaseIds] = useState({})
-
-  const loadDashboard = async (showRefresh = false) => {
-    if (showRefresh) setRefreshing(true)
-    setError('')
-    try {
-      const { data } = await supabase.auth.getUser()
-      if (!isAdmin(data.user)) {
-        navigate('/home', { replace: true })
-        return
-      }
-      const dashboard = await fetchAdminData()
-      setItems(dashboard.items ?? [])
-      setUsers(dashboard.users ?? [])
-      setClaims(dashboard.claims ?? [])
-    } catch (loadError) {
-      console.error('Unable to load admin dashboard:', loadError)
-      setError(`Unable to load dashboard data: ${loadError.message || 'unknown error'}`)
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }
-
-  useEffect(() => {
-    loadDashboard()
-  }, [navigate])
 
   const metrics = useMemo(() => {
     const found = items.filter((item) => item.status === 'found').length
@@ -107,65 +90,59 @@ export default function Admin() {
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [users, userSearch])
 
-  const remove = async (id) => {
-    if (!window.confirm('Delete this report permanently?')) return
+  const runAction = async (key, operation, success) => {
+    if (actionLock.current) return
+    actionLock.current = true
+    setPendingAction(key)
     setError('')
+    setNotice('')
     try {
-      await deleteItem(id)
-      setItems((current) => current.filter((item) => item.id !== id))
-    } catch (deleteError) {
-      console.error('Unable to delete report:', deleteError)
-      setError('Unable to delete this report.')
-    }
-
-    const confirmItemTurnover = async (id) => {
-      try {
-        await confirmTurnover(id)
-        await loadDashboard(true)
-      } catch (turnoverError) {
-        console.error('Unable to confirm item turnover:', turnoverError)
-        setError(turnoverError.message || 'Unable to confirm item turnover.')
-      }
-    }
-
-    const decideClaim = async (claim, decision) => {
-      try {
-        await reviewClaim(claim.id, decision, claimNotes[claim.id], claimPoints[claim.id] || claim.collection_point || '')
-        setClaimNotes((current) => ({ ...current, [claim.id]: '' }))
-        setClaimPoints((current) => ({ ...current, [claim.id]: '' }))
-        await loadDashboard(true)
-      } catch (reviewError) {
-        console.error('Unable to review claim:', reviewError)
-        setError(reviewError.message || 'Unable to review claim.')
-      }
-    }
-
-    const releaseApprovedClaim = async (claim) => {
-      try {
-        await releaseClaim(claim.id, releaseIds[claim.id] || '')
-        setReleaseIds((current) => ({ ...current, [claim.id]: '' }))
-        await loadDashboard(true)
-      } catch (releaseError) {
-        console.error('Unable to release item:', releaseError)
-        setError(releaseError.message || 'Unable to release item.')
-      }
+      await operation()
+      const fresh = await dashboard.refreshIfIdle()
+      setNotice(success + (fresh ? '' : ' Refresh the dashboard to see the latest queues.'))
+    } catch (failure) {
+      setError(failure.message || 'Unable to complete this action.')
+      await dashboard.refreshIfIdle()
+    } finally {
+      actionLock.current = false
+      setPendingAction('')
     }
   }
-
-  const removeUser = async (user) => {
+  const confirmItemTurnover = id => runAction(`turnover:${id}`, () => confirmTurnover(id), 'Office custody confirmed.')
+  const decideClaim = (claim, decision) => {
+    if (isConflicted(claim)) { setError('You cannot review claims for an item you have claimed.'); return }
+    const item = items.find(entry => entry.id === claim.item_id)
+    const note = claimNotes[claim.id] ?? ''
+    const point = claimPoints[claim.id] ?? item?.collection_point ?? ''
+    try { validateDecision(item, decision, note, point) }
+    catch (failure) { setError(failure.message); return }
+    return runAction(`review:${claim.id}`, async () => {
+      await reviewClaim(claim.id, decision, note, point)
+      setClaimNotes(current => ({ ...current, [claim.id]: '' }))
+      setClaimPoints(current => ({ ...current, [claim.id]: '' }))
+    }, decision === 'approved' ? 'Claim approved. Collection instructions are available to the claimant.' : 'Claim rejected with your reason.')
+  }
+  const releaseApprovedClaim = claim => {
+    if (isConflicted(claim)) { setError('You cannot release an item you have claimed.'); return }
+    const item = items.find(entry => entry.id === claim.item_id)
+    if (item?.custody_status !== 'in_custody' || claim.released_at || claim.status !== 'approved') { setError('This claim is not available for release. Refresh the dashboard.'); return }
+    if (!claim.claimant?.identityVerified) { setError('The claimant needs a trusted university identity record before release.'); return }
+    if (!releaseIds[claim.id]?.trim() || !idChecked[claim.id]) { setError('Check the university ID in person and enter its number before release.'); return }
+    return runAction(`release:${claim.id}`, async () => {
+      await releaseClaim(claim.id, releaseIds[claim.id])
+      setReleaseIds(current => ({ ...current, [claim.id]: '' }))
+      setIdChecked(current => ({ ...current, [claim.id]: false }))
+    }, 'Physical release recorded. Remaining pending claims have been resolved.')
+  }
+  const remove = id => {
+    if (window.confirm('Delete this report permanently?')) return runAction(`delete:${id}`, () => deleteItem(id), 'Report deleted.')
+  }
+  const removeUser = user => {
     if (!window.confirm(`Delete the account for ${user.email}? This cannot be undone.`)) return
     setDeletingUserId(user.id)
-    setError('')
-    try {
-      await deleteUser(user.id)
-      setUsers((current) => current.filter((entry) => entry.id !== user.id))
-      setNotice(`Account for ${user.email} was deleted.`)
-    } catch (deleteError) {
-      console.error('Unable to delete user account:', deleteError)
-      setError(deleteError.message || 'Unable to delete the user account.')
-    } finally {
-      setDeletingUserId('')
-    }
+    return runAction(`user:${user.id}`, async () => {
+      try { await deleteUser(user.id) } finally { setDeletingUserId('') }
+    }, 'User account deleted.')
   }
 
   return (
@@ -200,8 +177,9 @@ export default function Admin() {
             </Button>
           </PageIntro>
 
-          {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-          {notice && <p role="status" className="rounded-lg border border-line bg-found px-4 py-3 text-sm text-forest">{notice}</p>}
+          {(error || dashboard.error) && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error || dashboard.error}</p>}
+          {pendingAction && <p role="status" className="text-xs text-muted">Saving changes...</p>}
+           {notice && <p role="status" className="rounded-lg border border-line bg-found px-4 py-3 text-sm text-forest">{notice}</p>}
 
       <section id="overview" aria-label="Key metrics" className="grid scroll-mt-32 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map(({ label, value, detail, icon: Icon, tone }) => (
@@ -278,7 +256,7 @@ export default function Admin() {
                     <p className="truncate text-xs text-muted">{item.id} · {item.collection_point || 'Office not specified'}</p>
                     {item.reporter && <p className="mt-1 text-[11px] text-brand">Reported by {item.reporter.firstName} {item.reporter.lastName} · {item.reporter.studentId || item.reporter.email}</p>}
                   </div>
-                  <Button onClick={() => confirmItemTurnover(item.id)}>Confirm received</Button>
+                  <Button disabled={Boolean(pendingAction)} onClick={() => confirmItemTurnover(item.id)}>{pendingAction === `turnover:${item.id}` ? 'Confirming...' : 'Confirm received'}</Button>
                 </div>
               ))}
             </div>
@@ -288,23 +266,24 @@ export default function Admin() {
         <Card className="flex flex-col gap-5 p-6">
           <div>
             <h2 className="text-base font-semibold text-ink">Claim review</h2>
-            <p className="mt-1 text-xs text-muted">Review private evidence before approving ownership.</p>
+            <p className="mt-1 text-xs text-muted">Review private evidence before approving ownership. Your own claims and competing claims for those items are excluded from this queue.</p>
           </div>
           {claims.filter((claim) => claim.status === 'pending_review').length ? (
             <div className="flex flex-col gap-5">
               {claims.filter((claim) => claim.status === 'pending_review').map((claim) => {
                 const item = items.find((entry) => entry.id === claim.item_id)
                 return (
-                  <div key={claim.id} className="flex flex-col gap-3 rounded-lg border border-line p-4">
+                  <div key={claim.id} role="group" aria-label={`Review claim for ${item?.name || claim.item_id}`} className="flex flex-col gap-3 rounded-lg border border-line p-4">
                     <div className="flex justify-between gap-3">
                       <div><p className="text-sm font-semibold text-ink">{item?.name || claim.item_id}</p><p className="text-xs text-muted">{claim.claimant?.firstName} {claim.claimant?.lastName} · {claim.claimant?.studentId || claim.claimant?.email}</p></div>
-                      {claim.evidenceUrl && <a href={claim.evidenceUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand hover:underline">View evidence</a>}
+                      {(claim.evidenceAvailable || claim.evidence_path) && <ClaimEvidence claimId={claim.id} />}
                     </div>
                     <dl className="grid gap-2 text-xs sm:grid-cols-2"><div><dt className="text-muted">Lost at</dt><dd className="text-ink">{claim.lost_place}</dd></div><div><dt className="text-muted">Lost on</dt><dd className="text-ink">{claim.lost_date} · {claim.lost_time}</dd></div></dl>
                     <p className="rounded-md bg-page p-3 text-xs leading-relaxed text-ink">{claim.identifying_details}</p>
-                    <input value={claimPoints[claim.id] ?? item?.collection_point ?? ''} onChange={(event) => setClaimPoints((current) => ({ ...current, [claim.id]: event.target.value }))} placeholder="Collection office for approved claim" className={inputClass} />
-                    <textarea value={claimNotes[claim.id] ?? ''} onChange={(event) => setClaimNotes((current) => ({ ...current, [claim.id]: event.target.value }))} placeholder="Decision note (optional)" rows={2} className={`${inputClass} resize-y`} />
-                    <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => decideClaim(claim, 'rejected')}>Reject</Button><Button onClick={() => decideClaim(claim, 'approved')}>Approve claim</Button></div>
+                    <input value={claimPoints[claim.id] ?? item?.collection_point ?? ''} onChange={(event) => setClaimPoints((current) => ({ ...current, [claim.id]: event.target.value }))} aria-label="Collection instructions" maxLength={500} placeholder="Collection office and instructions for approval" className={inputClass} />
+                    <textarea value={claimNotes[claim.id] ?? ''} onChange={(event) => setClaimNotes((current) => ({ ...current, [claim.id]: event.target.value }))} aria-label="Decision note or rejection reason" maxLength={2000} placeholder="Rejection reason required; approval note optional" rows={2} className={`${inputClass} resize-y`} />
+                    {item?.custody_status !== 'in_custody' && <p className="text-xs text-muted">Awaiting turnover. You may reject with a reason; approval requires confirmed custody.</p>}
+                    <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={Boolean(pendingAction)} onClick={() => decideClaim(claim, 'rejected')}>Reject</Button><Button disabled={Boolean(pendingAction) || item?.custody_status !== 'in_custody' || Boolean(item?.claimed_at)} onClick={() => decideClaim(claim, 'approved')}>Approve claim</Button></div>
                   </div>
                 )
               })}
@@ -321,9 +300,13 @@ export default function Admin() {
         {claims.filter((claim) => claim.status === 'approved' && !claim.released_at).length ? (
           <div className="flex flex-col divide-y divide-line">
             {claims.filter((claim) => claim.status === 'approved' && !claim.released_at).map((claim) => (
-              <div key={claim.id} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0">
+              <div key={claim.id} role="group" aria-label={`Release claim for ${items.find(item => item.id === claim.item_id)?.name || claim.item_id}`} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink">{items.find((item) => item.id === claim.item_id)?.name || claim.item_id}</p><p className="text-xs text-muted">{claim.claimant?.firstName} {claim.claimant?.lastName} · Collect at {claim.collection_point || 'designated office'}</p></div>
-                <div className="flex w-full gap-2 sm:w-auto"><input value={releaseIds[claim.id] ?? ''} onChange={(event) => setReleaseIds((current) => ({ ...current, [claim.id]: event.target.value }))} placeholder="Verify student ID" className={`${inputClass} sm:w-40`} /><Button onClick={() => releaseApprovedClaim(claim)}>Record release</Button></div>
+                <div className="flex w-full flex-col gap-2 sm:w-auto">
+                  {!claim.claimant?.identityVerified && <p className="text-xs text-red-700">Trusted university identity verification is required before release.</p>}
+                  <div className="flex gap-2"><input aria-label="University ID verified in person" autoComplete="off" value={releaseIds[claim.id] ?? ''} onChange={(event) => setReleaseIds((current) => ({ ...current, [claim.id]: event.target.value }))} placeholder="Verify university ID" className={`${inputClass} sm:w-40`} /><Button disabled={Boolean(pendingAction) || !claim.claimant?.identityVerified || !releaseIds[claim.id]?.trim() || !idChecked[claim.id] || items.find(item => item.id === claim.item_id)?.custody_status !== 'in_custody'} onClick={() => releaseApprovedClaim(claim)}>Record release</Button></div>
+                  <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={Boolean(idChecked[claim.id])} onChange={event => setIdChecked(current => ({ ...current, [claim.id]: event.target.checked }))} />I checked the university ID in person.</label>
+                </div>
               </div>
             ))}
           </div>
@@ -359,7 +342,7 @@ export default function Admin() {
                       <Button
                         variant="outline"
                         className="h-8 px-2.5"
-                        disabled={deletingUserId === user.id}
+                        disabled={Boolean(pendingAction) || deletingUserId === user.id}
                         onClick={() => removeUser(user)}
                         aria-label={`Delete ${user.email}`}
                       >
@@ -389,7 +372,7 @@ export default function Admin() {
 
       <Card id="reports" className="flex scroll-mt-32 flex-col gap-5 p-6">
         <div className="flex items-center justify-between gap-4"><div><h2 className="text-base font-semibold text-ink">Recent reports</h2><p className="mt-1 text-xs text-muted">Moderate and remove reports from the live directory.</p></div><Link to="/browse" className="flex items-center gap-1 text-xs font-semibold text-brand hover:underline">View directory <ArrowUpRight size={14} /></Link></div>
-        {loading ? <p className="text-sm text-muted">Loading reports…</p> : items.length ? <div className="flex flex-col divide-y divide-line">{items.slice(0, 6).map((item) => <div key={item.id} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0"><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{item.name}</p><p className="truncate text-xs text-muted">{item.id} · {item.place} · {item.date}</p>{item.reporter && <p className="mt-1 truncate text-[11px] text-brand">Reported by {item.reporter.firstName} {item.reporter.lastName} · {item.reporter.studentId || item.reporter.email}</p>}</div><StatusPill status={item.status} /><Button variant="outline" onClick={() => remove(item.id)} aria-label={`Delete ${item.name}`}><Trash2 size={16} /> Delete</Button></div>)}</div> : <p className="text-sm text-muted">No reports have been submitted yet.</p>}
+        {loading ? <p className="text-sm text-muted">Loading reports…</p> : items.length ? <div className="flex flex-col divide-y divide-line">{items.slice(0, 6).map((item) => <div key={item.id} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0"><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{item.name}</p><p className="truncate text-xs text-muted">{item.id} · {item.place} · {item.date}</p>{item.reporter && <p className="mt-1 truncate text-[11px] text-brand">Reported by {item.reporter.firstName} {item.reporter.lastName} · {item.reporter.studentId || item.reporter.email}</p>}</div><StatusPill status={item.status} /><Button variant="outline" disabled={Boolean(pendingAction)} onClick={() => remove(item.id)} aria-label={`Delete ${item.name}`}><Trash2 size={16} /> Delete</Button></div>)}</div> : <p className="text-sm text-muted">No reports have been submitted yet.</p>}
       </Card>
         </div>
       </div>
