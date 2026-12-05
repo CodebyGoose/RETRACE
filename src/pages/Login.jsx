@@ -128,7 +128,7 @@ export default function Login() {
               <Field label="Password" htmlFor="password">
                 <div className="relative">
                   <input
-                    id="password" 
+                    id="password"
                     type={show ? 'text' : 'password'}
                     autoComplete="current-password"
                     required

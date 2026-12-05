@@ -23,6 +23,7 @@ export default function Browse() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const [draft, setDraft] = useState(q)
+  useEffect(() => { setDraft(q) }, [q])
   const [cats, setCats] = useState([]) // empty = all categories
   const [location, setLocation] = useState('')
   const [dateIdx, setDateIdx] = useState(0)
@@ -30,26 +31,33 @@ export default function Browse() {
   const [sort, setSort] = useState('newest')
   const [page, setPage] = useState(1)
   const [items, setItems] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   useEffect(() => {
     let active = true
-    const loadItems = async () => {
+    let inFlight = false
+    async function loadItems() {
+      if (inFlight) return
+      inFlight = true
       try {
-        const nextItems = await fetchItems()
+        const fetchedItems = await fetchItems()
         if (active) {
-          setItems(nextItems)
+          setItems(fetchedItems)
           setLoadError('')
         }
       } catch (error) {
-        console.error('Unable to load items:', error)
-        if (active) setLoadError('Unable to load items right now.')
+        if (active) {
+          console.error('Unable to load items:', error)
+          setLoadError('Unable to load items right now.')
+        }
+      } finally {
+        inFlight = false
+        if (active) setIsLoading(false)
       }
     }
-
     loadItems()
     const interval = window.setInterval(loadItems, 15000)
     window.addEventListener('focus', loadItems)
-
     return () => {
       active = false
       window.clearInterval(interval)
@@ -71,21 +79,39 @@ export default function Browse() {
         return [i.name, i.description, i.place, i.category].join(' ').toLowerCase().includes(needle)
       })
       .filter((i) => {
+        if (maxDays === Infinity) return true
         const days = (new Date() - new Date(i.date + 'T00:00:00')) / 86400000
-        return days <= maxDays
+        return days >= 0 && days <= maxDays
       })
-      .sort((a, b) => (sort === 'newest' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)))
+      .sort((a, b) => (sort === 'newest' ? String(b.date ?? '').localeCompare(String(a.date ?? '')) : String(a.date ?? '').localeCompare(String(b.date ?? ''))))
   }, [items, q, cats, location, dateIdx, tab, sort])
 
-  const pristine = !q && !cats.length && !location && dateIdx === 0 && tab === 'all'
-  const count = (key) => (key === 'all' ? items.length : items.filter((item) => item.status === key).length)
-  const pageCount = Math.ceil(filtered.length / PAGE_SIZE)
-  const currentPage = Math.min(page, Math.max(pageCount, 1))
-  const visibleItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const totalPages = Math.ceil(filtered.length / PAGE_SIZE)
+  const currentPage = Math.min(page, Math.max(1, totalPages))
+  const startIndex = (currentPage - 1) * PAGE_SIZE
+  const visibleItems = filtered.slice(startIndex, startIndex + PAGE_SIZE)
+  const pageNumbers = []
+  const numberedPages = totalPages <= 7
+    ? Array.from({ length: totalPages }, (_, i) => i + 1)
+    : [...new Set([1, currentPage - 1, currentPage, currentPage + 1, totalPages])]
+      .filter((number) => number >= 1 && number <= totalPages)
+      .sort((a, b) => a - b)
+  numberedPages.forEach((number, index) => {
+    const previous = numberedPages[index - 1]
+    if (number - previous === 2) pageNumbers.push(previous + 1)
+    else if (number - previous > 2) pageNumbers.push(`ellipsis-${number}`)
+    pageNumbers.push(number)
+  })
 
   useEffect(() => {
     setPage(1)
   }, [q, cats, location, dateIdx, tab, sort])
+
+  useEffect(() => {
+    setPage((previous) => Math.min(previous, Math.max(1, totalPages)))
+  }, [totalPages])
+
+  const count = (key) => (key === 'all' ? items.length : items.filter((item) => item.status === key).length)
 
   const reset = () => {
     setCats([])
@@ -94,6 +120,7 @@ export default function Browse() {
     setTab('all')
     setDraft('')
     setParams({})
+    setPage(1)
   }
 
   const toggleCat = (name) => setCats((c) => (c.includes(name) ? c.filter((x) => x !== name) : [...c, name]))
@@ -102,13 +129,14 @@ export default function Browse() {
     <>
       <PageIntro
         title="Find what you’re looking for."
-        description="Browse lost and found items from across the Northbridge campus."
+        description="Browse lost and found items from across the University of the Assumption campus."
       />
 
       <form
         onSubmit={(e) => {
           e.preventDefault()
           setParams(draft.trim() ? { q: draft.trim() } : {})
+          setPage(1)
         }}
         className="flex h-[52px] items-center gap-3 rounded-lg border border-line bg-white pr-1 pl-[18px]"
       >
@@ -196,7 +224,7 @@ export default function Browse() {
         </aside>
 
         {/* Results */}
-        <section className="flex min-w-0 flex-1 flex-col gap-6">
+        <section aria-busy={isLoading} className="flex min-w-0 flex-1 flex-col gap-6">
           <div role="tablist" className="flex h-[41px] gap-6 border-b border-line">
             {TABS.map((t) => (
               <button
@@ -218,9 +246,9 @@ export default function Browse() {
 
           <div className="flex items-center justify-between text-xs text-muted">
             <p aria-live="polite">
-              {loadError ? loadError : pristine
-                ? `Showing ${filtered.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, filtered.length)}` : '0'} of ${items.length} items`
-                : `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'} found`}
+              {isLoading ? 'Loading items…' : loadError ? loadError : filtered.length
+                ? `Showing ${startIndex + 1}–${startIndex + visibleItems.length} of ${filtered.length} ${filtered.length === 1 ? 'item' : 'items'}`
+                : 'Showing 0 items'}
             </p>
             <label className="relative flex items-center gap-2">
               Sort by:
@@ -236,7 +264,15 @@ export default function Browse() {
             </label>
           </div>
 
-          {filtered.length ? (
+          {isLoading ? (
+            <Card className="px-6 py-14 text-center text-sm text-muted">
+              Loading items…
+            </Card>
+          ) : loadError ? (
+            <Card role="alert" className="px-6 py-14 text-center text-sm text-ink">
+              {loadError}
+            </Card>
+          ) : filtered.length ? (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {visibleItems.map((item) => (
                 <ItemCard key={item.id} item={item} to={`/items/${item.id}`} />
@@ -255,49 +291,42 @@ export default function Browse() {
             </Card>
           )}
 
-          {pageCount > 1 && (
-            <nav aria-label="Pagination" className="flex items-center justify-between pt-1">
-              <Button variant="outline" disabled={currentPage === 1} onClick={() => setPage((p) => Math.max(p - 1, 1))}>
-                <ArrowLeft size={17} />
-                Previous
-              </Button>
-              <div className="hidden gap-1.5 sm:flex">
-                {getPageNumbers(currentPage, pageCount).map((value, index) => {
-                  if (value === '…') {
-                    return <span key={`ellipsis-${index}`} className="flex size-[34px] items-center justify-center text-xs text-muted">…</span>
-                  }
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setPage(value)}
-                      aria-current={value === currentPage ? 'page' : undefined}
-                      className={`size-[34px] rounded-md text-xs ${
-                        value === currentPage ? 'bg-found font-semibold text-black' : 'bg-page text-muted hover:bg-chip'
-                      }`}
-                    >
-                      {value}
-                    </button>
-                  )
-                })}
-              </div>
-              <Button variant="outline" disabled={currentPage === pageCount} onClick={() => setPage((p) => Math.min(p + 1, pageCount))}>
-                Next
-                <ArrowRight size={17} />
-              </Button>
-            </nav>
-          )}
+          {totalPages > 1 && <nav aria-label="Pagination" className="flex items-center justify-between pt-1">
+            <Button type="button" variant="outline" disabled={isLoading || !!loadError || currentPage === 1} onClick={() => setPage(currentPage - 1)}>
+              <ArrowLeft size={17} />
+              Previous
+            </Button>
+            <div className="hidden gap-1.5 sm:flex">
+              {pageNumbers.map((number) => {
+                if (typeof number === 'string') {
+                  return <span key={number} className="flex size-[34px] items-center justify-center text-xs text-muted">…</span>
+                }
+                const current = number === currentPage
+                return (
+                  <button
+                    key={number}
+                    type="button"
+                    onClick={() => setPage(number)}
+                    aria-label={`Page ${number}`}
+                    aria-current={current ? 'page' : undefined}
+                    className={`size-[34px] rounded-md text-xs ${
+                      current ? 'bg-found font-semibold text-black' : 'bg-page text-muted hover:bg-chip'
+                    }`}
+                  >
+                    {number}
+                  </button>
+                )
+              })}
+            </div>
+            <Button type="button" variant="outline" disabled={isLoading || !!loadError || currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>
+              Next
+              <ArrowRight size={17} />
+            </Button>
+          </nav>}
         </section>
       </div>
     </>
   )
-}
-
-function getPageNumbers(currentPage, pageCount) {
-  if (pageCount <= 5) return Array.from({ length: pageCount }, (_, index) => index + 1)
-  if (currentPage <= 3) return [1, 2, 3, '…', pageCount]
-  if (currentPage >= pageCount - 2) return [1, '…', pageCount - 2, pageCount - 1, pageCount]
-  return [1, '…', currentPage, '…', pageCount]
 }
 
 function CheckRow({ label, count, checked, onChange, accent }) {

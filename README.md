@@ -21,13 +21,13 @@ language, generous spacing, and an editorial layout that keeps actions and evide
 - Submit an ownership claim only after a found item is confirmed in office custody.
 - Provide private identifying details and optional supporting evidence.
 - Track reports and claim decisions from the account and claims pages.
-- Receive password setup and password recovery emails.
+- Receive password recovery emails.
 
 ### Administrators
 
 - View dashboard metrics, report activity, users, and report trends.
 - See the identity of students who submitted reports or claims.
-- Create student accounts with temporary passwords.
+- Create student logins in Supabase and batch-assign student details using SQL.
 - Confirm that found items have been received by the designated office.
 - Approve or reject ownership claims after reviewing evidence.
 - Verify a student’s school ID before releasing an item.
@@ -97,8 +97,8 @@ src/
   pages/            Login, reports, browsing, account, claims, and admin screens
 supabase/
   items.sql         Tables, views, RLS policies, storage policies, and admin RPCs
+  student-profiles.sql  Batch-assigns metadata to existing Auth users
   functions/
-    create-student/ Creates accounts and sends password setup emails
     list-users/     Lists users for the admin directory
     list-admin-data/Loads admin-only reports, users, claims, and evidence links
 public/
@@ -171,7 +171,21 @@ where email = 'admin@example.com';
 Sign out and back in after changing the role so the refreshed JWT contains the updated
 `app_metadata`.
 
-### 3. Deploy Edge Functions
+### 3. Set up student accounts
+
+Create and confirm each student under **Authentication → Users** with their university email and a
+temporary password. Then edit the student rows in
+[`supabase/student-profiles.sql`](./supabase/student-profiles.sql) and run the entire script in the
+SQL Editor. It updates the matching Auth users with their student ID, name, department, and
+`must_change_password` flag. The script stops without updating anything if a listed Auth user does
+not exist.
+
+The SQL script does not create Auth users or store passwords; Supabase Auth manages those. The
+`must_change_password` flag sends the student to the password-change screen after their first login.
+If the old `create-student` Edge Function was already deployed, remove it from the linked project
+with `npx supabase functions delete create-student`.
+
+### 4. Deploy Edge Functions
 
 Authenticate and link the local CLI once:
 
@@ -183,7 +197,6 @@ npx supabase link --project-ref your-project-ref
 Deploy the functions:
 
 ```bash
-npx supabase functions deploy create-student
 npx supabase functions deploy list-users
 npx supabase functions deploy list-admin-data
 npx supabase functions deploy delete-user
@@ -192,7 +205,7 @@ npx supabase functions deploy delete-user
 The functions use Supabase server-side credentials automatically. Those credentials must never
 be exposed to the browser.
 
-### 4. Configure authentication emails
+### 5. Configure authentication emails
 
 Under **Authentication → URL Configuration**, add both redirect URLs:
 
@@ -203,10 +216,7 @@ https://your-vercel-domain.vercel.app/change-password
 
 Add a custom-domain version as well if the production site uses one. Configure SMTP under
 **Authentication → SMTP Settings** before production use. The Reset Password email template is
-used for both:
-
-- One-time password setup after an administrator creates a student account
-- The **Forgot password?** flow
+used by the **Forgot password?** flow.
 
 ## Deploy to Vercel
 
