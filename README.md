@@ -275,3 +275,9 @@ npm run build     # Create a production build
 npm run preview   # Preview the production build locally
 npm run assets    # Download design assets into public/images
 ```
+
+
+## Contributors
+
+- [Zz3enith](https://github.com/Zz3enith)
+  
