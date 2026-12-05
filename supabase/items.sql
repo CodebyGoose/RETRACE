@@ -1,3 +1,5 @@
+-- Standalone fresh install: execute the entire file in one caller-owned transaction
+-- (psql --single-transaction, or BEGIN/file contents/COMMIT in a NEW project).
 -- Fresh installations only. Existing databases use the reviewed incremental migration.
 -- Canonical workflow below is copied verbatim from migrations/202611300001_secure_claim_workflow.sql.
 create table if not exists public.items (
@@ -61,11 +63,13 @@ create table if not exists public.item_events (
   created_at timestamptz not null default now()
 );
 
--- Candidate revised after the production snapshot review; final supplemental
--- inspection and coordinated rollout approval are still required.
+-- Supabase GitHub/CLI runner owns the transaction, including migration history.
+-- Keep top-level BEGIN/COMMIT out of this file. Standalone callers must supply
+-- one external transaction. Never manually duplicate the production migration.
+-- Candidate reviewed against the saved production snapshot. Use the compact
+-- release history check and coordinated approval in BACKEND-RELEASE.md.
 -- Run as the trusted migration owner (normally postgres), never as a browser user.
 -- No legacy metadata is promoted to verified identity; no records are deleted.
-begin;
 
 -- Test actual policy-management capability, not just table ownership. Supabase's
 -- managed supautils.policy_grants can authorize this DDL without owner inheritance.
@@ -628,5 +632,3 @@ grant execute on function public.submit_claim(text, text, date, text, text, text
   public.admin_confirm_turnover(text), public.admin_review_claim(uuid, text, text, text),
   public.admin_release_claim(uuid, text), public.admin_set_university_identity(uuid, text, text),
   public.admin_get_items(), public.admin_get_claim_evidence_path(uuid), public.get_my_items(), public.get_notifications() to authenticated;
-
-commit;

@@ -14,6 +14,7 @@ const migrationPath = 'supabase/migrations/202611300001_secure_claim_workflow.sq
 const migration = fs.readFileSync(migrationPath, 'utf8')
 const fresh = fs.readFileSync('supabase/items.sql', 'utf8')
 assert.ok(fresh.endsWith(migration), 'fresh install must contain the exact migration')
+assert.doesNotMatch(migration,/^\s*(?:begin|commit|rollback|start transaction)\s*;/gmi,'migration runner must own transaction control')
 const schemaBase = fresh.slice(0, fresh.length - migration.length)
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'retrace-claims-'))
 const dataDir = path.join(dir, 'data')
@@ -93,15 +94,51 @@ try {
   const beforeInspection = inspectSupplement()
   await test('actual Storage policy capability is required before application migration writes', () => {
     const policiesBefore = sql(`select count(*) from pg_policy where polrelid='storage.objects'::regclass;`)
-    assert.throws(() => sql(migration), /Storage policy management is unavailable/)
+    assert.throws(() => sql(`begin; ${migration} commit;`), /Storage policy management is unavailable/)
     // A configuration string is not proof that the platform hook is loaded.
-    assert.throws(() => sql(`set supautils.policy_grants = '{"postgres":["storage.objects"]}';\n${migration}`), /Storage policy management is unavailable/)
+    assert.throws(() => sql(`begin; set local supautils.policy_grants = '{"postgres":["storage.objects"]}';\n${migration} commit;`), /Storage policy management is unavailable/)
     assert.equal(sql(`select count(*) from pg_policy where polrelid='storage.objects'::regclass;`), policiesBefore)
     sql(`select test.assert(to_regnamespace('retrace_private') is null,'preflight did not create schema');
       select test.assert((select count(*)=1 from public.claims),'legacy rows preserved');`)
   })
+  const inspectHistory=()=>JSON.parse(sql(`begin transaction read only; ${fs.readFileSync('supabase/release/check-migration-history.sql','utf8')} commit;`))
+  await test('small pre-merge history query works before a history table exists',()=>{
+    assert.deepEqual(inspectHistory(),{history_table_exists:false,versions:[],candidate_private_schema_exists:false,candidate_identity_table_exists:false,candidate_submit_claim_exists:false})
+  })
   bootstrapSql('grant supabase_storage_admin to postgres;')
-  sql(migration)
+  // Runner-shaped transaction: schema changes and the version insert commit together.
+  sql(`create schema supabase_migrations;
+    create table supabase_migrations.schema_migrations(version text primary key
+      check(version='202611300001'),name text,statements text[]);`)
+  const applyWithHistory=(version='202611300001')=>sql(`begin;
+    ${migration}
+    insert into supabase_migrations.schema_migrations(version,name) values ('${version}','secure_claim_workflow');
+    commit;`)
+  await test('runner history-insert failure rolls back every migration change',()=>{
+    const policies=sql(`select md5(string_agg(policyname||coalesce(qual,'')||coalesce(with_check,''),'' order by policyname)) from pg_policies where schemaname='storage';`)
+    assert.throws(()=>applyWithHistory('forced-history-failure'),/check constraint/)
+    assert.equal(sql(`select to_regnamespace('retrace_private') is null and to_regclass('public.university_identities') is null;`),'t')
+    assert.equal(sql(`select count(*) from supabase_migrations.schema_migrations;`),'0')
+    assert.deepEqual(inspectHistory().versions,[])
+    assert.equal(sql(`select count(*) from public.items;`),'1')
+    assert.equal(sql(`select count(*) from public.claims;`),'1')
+    assert.equal(sql(`select md5(string_agg(policyname||coalesce(qual,'')||coalesce(with_check,''),'' order by policyname)) from pg_policies where schemaname='storage';`),policies)
+  })
+  applyWithHistory()
+  await test('an unexpected replay cannot duplicate history or partially rewrite schema',()=>{
+    assert.deepEqual(inspectHistory(),{history_table_exists:true,versions:['202611300001'],candidate_private_schema_exists:true,candidate_identity_table_exists:true,candidate_submit_claim_exists:true})
+    const definition=sql(`select pg_get_functiondef('public.submit_claim(text,text,date,text,text,text)'::regprocedure);`)
+    assert.throws(()=>applyWithHistory(),/already exists/)
+    assert.equal(sql(`select count(*) from supabase_migrations.schema_migrations where version='202611300001';`),'1')
+    assert.equal(sql(`select pg_get_functiondef('public.submit_claim(text,text,date,text,text,text)'::regprocedure);`),definition)
+    assert.equal(sql(`select count(*) from public.items;`),'1')
+  })
+  await test('compact release verification runs read-only and reports the deployed contract',()=>{
+    const result=JSON.parse(sql(`begin transaction read only; ${fs.readFileSync('supabase/release/verify-backend-release.sql','utf8')} commit;`))
+    for(const [key,value] of Object.entries(result))if(key!=='notes'&&!key.endsWith('_items')&&!key.endsWith('_identity'))assert.equal(value,true,key)
+    assert.equal(result.pending_claims_on_released_items,0)
+    assert.equal(result.approved_claimants_missing_identity,0)
+  })
   assert.equal(sql(`select count(*) from pg_policy where polname like 'retrace_policy_probe_%';`), '0', 'no probe remains')
   await test('incremental migration preserves legacy data and does not trust metadata', () => {
     sql(`select test.assert((select count(*)=1 from public.items where id='legacy'),'legacy item retained');
@@ -113,7 +150,7 @@ try {
     const freshSql = (text) => command('psql', [...psqlArgs.map((v, i, a) => a[i-1] === '-d' ? 'fresh' : v), '-f', '-'], text)
     // Cluster roles already exist; bootstrap only the per-database schemas.
     bootstrapSql(fs.readFileSync('supabase/tests/bootstrap.sql', 'utf8').replace(/^create role .*;\r?\n/gm, ''), 'fresh')
-    freshSql(fresh)
+    freshSql(`begin; ${fresh} commit;`)
     const catalog = `select n.nspname || '.' || p.proname || ':' || pg_get_functiondef(p.oid)
       from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','retrace_private') and not (n.nspname='public' and p.proname='is_admin') order by 1;`
     assert.equal(freshSql(catalog), sql(catalog))
@@ -403,6 +440,7 @@ try {
     role='admin';assert.equal((await invoke({userId:ids.student})).status,200)
     assert.deepEqual(deleted,[ids.student])
   })
+  fs.writeFileSync(path.join(dir,'result.json'),JSON.stringify({passed,postgres:toolVersion,isolated:true,sharedDatabaseContacted:false},null,2))
   console.log(`\n${passed} backend tests passed on ${toolVersion}. Isolated PostgreSQL port ${port}; no shared database contacted.`)
 } finally {
   if(started) command('pg_ctl',['-D',dataDir,'-m','fast','-w','stop'])

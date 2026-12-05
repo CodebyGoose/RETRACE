@@ -5,6 +5,10 @@ It supersedes older checkpoint instructions that made production password access
 a full backup rehearsal or an empty Git index prerequisites for all development.
 Historical reports remain evidence; their old approval gates are not Git policy.
 
+For the immediate shared-backend release and local `npm run dev` smoke test, use
+[Backend-first release](BACKEND-RELEASE.md). It contains the exact PR/Dashboard
+steps; no database password or Vercel access is required for that first release.
+
 ## Development collaboration
 
 GitHub is the source of truth for frontend, migrations, Edge Functions, deployment
@@ -17,7 +21,8 @@ On 2026-12-06 the 71 reviewed files matched preserved checksums. Remote main had
 advanced to 458add2 (the earlier Development merge plus a contributors update).
 Development was fast-forwarded to it and the reviewed work restored without a
 conflict. The contributor entry is retained. Original implementation semantics,
-canonical migration and accepted results are preserved.
+canonical workflow logic and accepted results are preserved. The later backend
+release preparation corrects only transaction packaging, as documented below.
 
 ## Why a Development push is safe
 
@@ -42,8 +47,11 @@ canonical migration and accepted results are preserved.
 
 The canonical upgrade is
 supabase/migrations/202611300001_secure_claim_workflow.sql.
-Fresh-install items.sql ends with the same exact migration. Do not edit its
-already accepted workflow logic or rename the version to bypass migration history.
+Fresh-install items.sql ends with the same exact migration. Do not rename the
+version to bypass history. The runner now owns transaction control: top-level
+BEGIN/COMMIT have been removed so schema changes and version recording remain
+atomic. Standalone fresh-install/test callers supply an outer transaction.
+The custody/claim SQL logic is unchanged.
 
 Saved production evidence from Checkpoint 8A: PostgreSQL 17.11, required legacy
 application schema present, no candidate identity/private objects and no migration
@@ -57,6 +65,8 @@ competing version. The main GitHub integration should apply the pending version
 once and record it in its managed history. Do not apply it manually first, mark it
 applied before execution or let two executors run it. If the owner reports drift,
 reconcile it before merging main instead of resetting/rebuilding production.
+Use only the new small read-only release/check-migration-history.sql immediately
+before the approved merge; do not repeat the old inspection batches.
 
 Root supabase/config.toml declares all four required function entry points with
 JWT verification ON: list-admin-data, list-users, delete-user, get-claim-evidence.
@@ -75,13 +85,16 @@ of this Development commit; accepted isolated tests supply the current evidence.
 ## Practical production sequence: two reviewed main merges
 
 Before the FIRST main merge, record team acceptance in the PR:
-- Owner confirms the production Git branch/automation and Vercel release target.
+- Confirm the existing main/Supabase GitHub automation. Vercel target confirmation
+  is required before the later LIVE FRONTEND release, not this backend merge.
 - Team explicitly acknowledges that a production backup and fresh-target recovery
   have NOT been verified, understands the risk, and accepts proceeding with the
   limited academic deployment. No checkbox is pre-approved by this commit.
-- Agree a short no-writes window spanning backend changes and frontend release.
-  Old frontend claim writes may fail safely once the new backend revokes direct
-  inserts; pause those operations until both parts are deployed.
+- Agree a short backend deployment/local-smoke no-writes window. The old live
+  frontend is incompatible with the new claim/evidence/release contract. Keep its
+  workflow operations paused until the separate frontend release; browsing may
+  continue. Developers can resume writes using the new local frontend after the
+  backend passes smoke tests. See BACKEND-RELEASE.md for the practical sequence.
 
 FIRST merge: keep release-status.json backendReady=false.
 1. Supabase's main integration is the sole migration executor. Confirm successful
@@ -95,12 +108,15 @@ FIRST merge: keep release-status.json backendReady=false.
 3. A trusted operator can provision only actual collection participants from an
    independently verified ID/list using the committed identity template/RPC. No
    campus-wide import, editable-metadata backfill or credential sharing is needed.
-4. Owner corrects Auth Site URL/allowed password-reset redirect for the verified
-   frontend origin and confirms email delivery/config recovery as appropriate.
-   These are separate approved hosted settings, never inferred from this config.
+4. Email/password sign-in and localhost claiming do not require an Auth URL
+   change. Password-reset/invite URLs and SMTP remain separate operator checks
+   when testing those features; do not treat unavailable Vercel access as a
+   backend/local-development blocker.
 5. Verify backend status, privacy/authorization and required collection operations
-   using approved accounts. Retain retrace_private outside exposed schemas. Do not
-   run old inspection batches or create fake releases in production.
+   using approved accounts and an explicitly scoped demo item. Run only the new
+   release/verify-backend-release.sql plus Dashboard JWT/schema checks. Retain
+   retrace_private outside exposed schemas. Do not run old inspection batches or
+   act on someone else's real claim.
 
 SECOND merge: only after backend verification/team review, change
 release-status.json backendReady to true in a small PR. The hosted frontend build
@@ -118,8 +134,11 @@ not a reason to withhold development code from GitHub.
 
 ## Source and privacy checks
 
-release-files.json explicitly lists the reviewed implementation/deployment/test
-files. npm run check:release checks branch/base ancestry, actual candidate paths,
+release-files.json explicitly lists the current reviewed commit set. The original
+79-file implementation allowlist remains in commit 56a3cbd; follow-up preparation
+uses that commit as its base rather than restaging the implementation. Its current
+files are release documentation, SQL packaging/verification and affected tests.
+npm run check:release checks branch/base ancestry, actual candidate paths,
 current known environment/runtime secrets and generated account values, and SQL
 parity. The --staged mode checks exactly what will enter the commit. Local file
 fingerprints and all operator artifacts remain under ignored .release-private.
@@ -134,11 +153,12 @@ review; it does not certify every possible secret format.
 
 Accepted historical evidence: backend PostgreSQL 17.11 30/30 groups; real isolated
 integration 9/9 groups covering 18 scenarios; developer manual acceptance 25/25.
-The development integration adds only release/configuration/docs/guard changes;
-no custody/claim SQL or UI logic is changed. Recheck the frontend suite, isolation
-guards, new deployment policy tests, source references, build, secret/allowlist and
-diff checks. A new production backup rehearsal or repeat of all backend/browser
-scenarios is not required for this commit. Executed on 2026-12-06:
+Development integration results below were executed before commit 56a3cbd.
+The subsequent backend-release preparation changes transaction packaging, compact
+verification SQL, affected tests and release instructions; no claim/RLS/UI business
+logic changes. Run the affected PostgreSQL tests and deployment-hold checks.
+A repeat of all browser scenarios or production backup rehearsal is not required.
+Accepted Development integration validation on 2026-12-06:
 
 | Check | Result |
 | --- | --- |
@@ -147,11 +167,17 @@ scenarios is not required for this commit. Executed on 2026-12-06:
 | npm run test:deployment | 6/6 PASS |
 | npm run check:references | 25 files parsed, no unresolved references |
 | npm run build | PASS |
-| Canonical migration SHA-256 / fresh SQL parity | unchanged / PASS |
+| Canonical migration SHA-256 / fresh SQL parity at 56a3cbd | unchanged then / PASS |
 | Root Supabase config / source entry points | four JWT-protected functions, PG17, seeds off |
 | Candidate path/credential scan and git diff --check | PASS |
 
-Preserve previous reports without claiming hosted behavior has now been verified.
+Backend-release preparation: 34/34 PostgreSQL 17.11 groups and 6/6 deployment
+policy tests PASS; exact executable migration logic unchanged except its two
+outer transaction statements. Both small read-only SQL queries and fresh SQL
+parity PASS. See BACKEND-RELEASE.md for the executed checks.
+Historical BEGIN/COMMIT instructions are superseded
+by runner-owned atomicity. Preserve previous reports without claiming that hosted
+behavior has now been verified.
 
 References:
 - https://vercel.com/docs/project-configuration/git-configuration

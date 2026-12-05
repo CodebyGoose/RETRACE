@@ -2,6 +2,7 @@
 > Production credentials and a verified backup are not prerequisites for committing
 > or pushing Development. Main remains a separate, team-approved release gate.
 > Historical checkpoint reports retain the previously accepted implementation/test evidence.
+> For the existing shared database, use [Backend-first release](supabase/BACKEND-RELEASE.md).
 
 # RETRACE
 
@@ -148,8 +149,13 @@ Restart Vite after changing environment variables.
 
 ### 1. Apply the database schema
 
-Run [`supabase/items.sql`](./supabase/items.sql) in the Supabase SQL Editor. It creates and
-configures:
+For the EXISTING shared project, follow [Backend-first release](supabase/BACKEND-RELEASE.md).
+Its single incremental migration is applied by the main GitHub integration. Do not
+manually run fresh-install SQL or repeat the migration in that project.
+
+For a NEW empty project only, run [`supabase/items.sql`](./supabase/items.sql) as
+one caller-owned transaction (for example, psql `--single-transaction`, or BEGIN,
+the complete file, then COMMIT in one SQL Editor execution). It creates and configures:
 
 - Item custody fields and transitions
 - `claims` and `item_events` tables
@@ -159,7 +165,7 @@ configures:
 - Admin-only turnover, review, and release functions
 - Service-role access for privileged Edge Functions
 
-The script is designed to be rerun while developing.
+Preserve existing data; this fresh-install path is not the production upgrade procedure.
 
 ### 2. Create an administrator
 
@@ -179,8 +185,8 @@ Sign out and back in after changing the role so the refreshed JWT contains the u
 ### 3. Set up student accounts
 
 Create and confirm each student under **Authentication → Users** with their university email and a
-temporary password. Then edit the student rows in
-[`supabase/student-profiles.sql`](./supabase/student-profiles.sql) and run the entire script in the
+temporary password. Then edit a PRIVATE copy of
+[`supabase/student-profiles.sql`](./supabase/student-profiles.sql) under `.release-private/` and run that copy in the
 SQL Editor after the workflow migration. It stores the independently verified student ID in
 `university_identities`, and updates name, department and `must_change_password` metadata. The script stops without updating anything if a listed Auth user does
 not exist.
@@ -188,29 +194,16 @@ not exist.
 The SQL script does not create Auth users or store passwords; Supabase Auth manages those. The
 `must_change_password` flag sends the student to the password-change screen after their first login.
 If the obsolete `create-student` Edge Function is still deployed, follow the reviewed
-[Checkpoint 7 rollout plan](supabase/CLAIM-WORKFLOW-CHECKPOINT-7.md) before removing it.
+[current backend rollout plan](supabase/BACKEND-RELEASE.md) before removing it.
 Confirm remaining callers and deployed endpoint mappings; do not remove hosted functions during inspection.
 
 ### 4. Deploy Edge Functions
 
-Authenticate and link the local CLI once:
-
-```bash
-npx supabase login
-npx supabase link --project-ref your-project-ref
-```
-
-Deploy the functions:
-
-```bash
-npx supabase functions deploy list-users
-npx supabase functions deploy list-admin-data
-npx supabase functions deploy delete-user
-npx supabase functions deploy get-claim-evidence
-```
-
-The functions use Supabase server-side credentials automatically. Those credentials must never
-be exposed to the browser.
+For the shared project, the existing main GitHub integration deploys the four
+functions declared in `supabase/config.toml`, with JWT verification ON. Follow
+[Backend-first release](supabase/BACKEND-RELEASE.md); do not duplicate that executor
+with manual function or migration deployment. Function runtime server credentials
+are supplied by Supabase and must never reach the browser.
 
 ### 5. Configure authentication emails
 
@@ -226,6 +219,10 @@ Add a custom-domain version as well if the production site uses one. Configure S
 used by the **Forgot password?** flow.
 
 ## Deploy to Vercel
+
+The hosted frontend is held while `release-status.json` has `backendReady: false`.
+Do not promote a build until backend verification and the separately reviewed
+frontend-release PR. Vercel owner access is not required for the backend/local goal.
 
 1. Import the repository into Vercel.
 2. Add these Production environment variables:
