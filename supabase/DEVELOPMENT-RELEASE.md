@@ -5,9 +5,12 @@ It supersedes older checkpoint instructions that made production password access
 a full backup rehearsal or an empty Git index prerequisites for all development.
 Historical reports remain evidence; their old approval gates are not Git policy.
 
-For the immediate shared-backend release and local `npm run dev` smoke test, use
-[Backend-first release](BACKEND-RELEASE.md). It contains the exact PR/Dashboard
-steps; no database password or Vercel access is required for that first release.
+Current phase: shared Supabase deployment and regular account claiming PASS,
+plus 7/7 administrator acceptance PASS, as reported by the project developer.
+Production ID verification and physical release are SKIPPED by team decision;
+implementation and security requirements remain intact. See [Final frontend
+release](FRONTEND-RELEASE.md) for the only remaining deployment steps. The older
+[backend procedure](BACKEND-RELEASE.md) is retained as history, not a repeat gate.
 
 ## Development collaboration
 
@@ -36,9 +39,10 @@ release preparation corrects only transaction packaging, as documented below.
   cannot be inspected. Other named PR previews keep their existing behavior.
 - The ignore command and hosted build command independently reject Development.
   They also hold production/unclassified builds while release-status.json has
-  backendReady=false. Therefore the first future main merge can deploy backend
-  code without publishing the incompatible new frontend at the same time. The
-  last successful frontend remains served. Local npm run build is unaffected.
+  backendReady=false. That hold protected the first backend merge. After the
+  reported shared acceptance, the frontend-release candidate sets it true; the
+  reviewed main merge becomes eligible to deploy. Development remains blocked.
+  Local npm run build is unaffected.
 - Unknown/manual external deployment hooks or manual preview promotion remain an
   owner responsibility. Do not promote the new frontend until the backend is ready.
   No statement here claims owner-only Vercel settings were verified.
@@ -59,22 +63,21 @@ history table. All 19 recorded consistency checks were zero. This is previously
 verified evidence, not a new live database inspection. No Q1-Q18 queries are run
 or reposted as part of this workflow.
 
-The migration is incremental and assumes that existing schema. The main commits
-fetched for this integration contain no migration files, so the repository has no
-competing version. The main GitHub integration should apply the pending version
-once and record it in its managed history. Do not apply it manually first, mark it
-applied before execution or let two executors run it. If the owner reports drift,
-reconcile it before merging main instead of resetting/rebuilding production.
-Use only the new small read-only release/check-migration-history.sql immediately
-before the approved merge; do not repeat the old inspection batches.
+The incremental migration was included in backend PR #5, now merged into main at
+3115d3f. Shared deployment PASS is developer-reported; this preparation does not
+re-execute hosted verification. Its recorded version must be skipped on later
+main jobs. Do not rerun it, rename its version, mark history blindly or create a
+duplicate migration. No additional migration is part of the frontend release.
+The saved Checkpoint 8A evidence above describes the PRE-deployment baseline, not
+the current schema. Do not repeat the old inspection batches.
 
 Root supabase/config.toml declares all four required function entry points with
 JWT verification ON: list-admin-data, list-users, delete-user, get-claim-evidence.
 It disables seed execution, targets PostgreSQL 17, includes no remotes, credentials,
 Auth URLs or API schema overrides, and leaves retrace_private unexposed. The
-integration's execution-role Storage policy capability still needs owner/log
-confirmation before main; SQL Editor's postgres evidence does not prove a different
-runner's privileges. The migration tests actual supported capability transactionally.
+migration tests actual supported Storage policy capability transactionally. Shared
+deployment has since been reported successful; no new Storage inspection is needed
+for this frontend-only change. Keep managed ownership and security unchanged.
 
 A brand-new Supabase preview DB cannot run this incremental file without the legacy
 baseline. Fresh local projects use the existing prepared isolated baseline/fresh-
@@ -82,7 +85,7 @@ install path. Do not introduce a production reset/baseline migration just to mak
 an empty preview pass. Backend deployment preview availability is not a condition
 of this Development commit; accepted isolated tests supply the current evidence.
 
-## Practical production sequence: two reviewed main merges
+## Original two-stage production sequence (current frontend steps linked above)
 
 Before the FIRST main merge, record team acceptance in the PR:
 - Confirm the existing main/Supabase GitHub automation. Vercel target confirmation
@@ -135,9 +138,10 @@ not a reason to withhold development code from GitHub.
 ## Source and privacy checks
 
 release-files.json explicitly lists the current reviewed commit set. The original
-79-file implementation allowlist remains in commit 56a3cbd; follow-up preparation
-uses that commit as its base rather than restaging the implementation. Its current
-files are release documentation, SQL packaging/verification and affected tests.
+79-file implementation allowlist remains in commit 56a3cbd. The current frontend
+candidate uses merged backend commit 3115d3f as its base rather than restaging
+implementation files. Its files are readiness configuration, status documentation,
+the PR checklist and an affected test name.
 npm run check:release checks branch/base ancestry, actual candidate paths,
 current known environment/runtime secrets and generated account values, and SQL
 parity. The --staged mode checks exactly what will enter the commit. Local file

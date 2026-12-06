@@ -1,3 +1,8 @@
+Current release status (2026-12-06): shared deployment/regular claim submission
+and 7/7 admin acceptance PASS are developer-reported. Production trusted-ID and
+physical release testing are SKIPPED, not passed. See FRONTEND-RELEASE.md.
+The isolated checkpoint evidence below is historical and remains unchanged.
+
 Checkpoint 6 - real isolated integration PASS; production rollout pending review
 ===============================================================================
 

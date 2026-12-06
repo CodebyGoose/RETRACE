@@ -26,7 +26,7 @@ test('actual ignore command cancels Development and the hosted build refuses it'
  assert.equal(typeof JSON.parse(fs.readFileSync('release-status.json','utf8')).backendReady,'boolean')
 })
 
-test('the checked-in hold cancels production builds without running Vite',()=>{
+test('the checked-in readiness flag controls the production build decision',()=>{
  const state=JSON.parse(fs.readFileSync('release-status.json','utf8'))
  const env={...process.env,VERCEL:'1',VERCEL_GIT_COMMIT_REF:'main',VERCEL_ENV:'production'}
  assert.equal(spawnSync(process.execPath,['scripts/vercel-build-policy.mjs','--ignore'],{env,stdio:'ignore',windowsHide:true}).status,state.backendReady?1:0)

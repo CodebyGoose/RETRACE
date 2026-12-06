@@ -1,18 +1,25 @@
 ## Change and validation
 
-Describe the behavior and executed checks. Link the relevant GitHub source/report.
+Describe the behavior and executed checks. Link the relevant release report.
 
-## Before merging workflow changes into main
+## Frontend-only release
 
-- [ ] Team reviewer approves the changes and coordinated no-writes release window.
-- [ ] Team explicitly accepts proceeding WITHOUT a verified production backup or
-      fresh-target recovery, including the data-loss/recovery limitation.
-- [ ] Main/Supabase integration is the sole executor; deployment capability/logs are reviewed.
-- [ ] The old live frontend workflow hold is agreed; Vercel target is checked before its later release.
-- [ ] One migration executor is selected; no manual/automatic duplicate application.
-- [ ] First backend merge keeps release-status.json backendReady=false.
-- [ ] Corrected functions, JWT/privacy and participant identity provisioning are reviewed.
-- [ ] A later frontend-release PR sets backendReady=true only after backend verification.
+- [ ] Shared backend acceptance and any explicitly skipped production tests are linked.
+- [ ] backendReady=true follows reviewed shared-backend acceptance; Development stays blocked.
+- [ ] No new migrations, function changes, secrets or personal data are included.
+- [ ] Owner confirms Vercel's main production target before merge/deployment.
+- [ ] Brief hosted Browse/sign-in/existing claims/admin queue checks are assigned.
+- [ ] Production identity/release test omissions do not waive runtime security controls.
+- [ ] Remaining create-student retirement is assigned; existing accounts/data are preserved.
 
-Release procedure: [Backend-first release](../supabase/BACKEND-RELEASE.md).
+Current frontend procedure: [Final frontend release](../supabase/FRONTEND-RELEASE.md).
+
+## When changing/deploying the backend
+
+- [ ] Team reviews deployment scope, write window and backup/recovery limitations.
+- [ ] Supabase main integration is the sole executor; no duplicate manual migration.
+- [ ] Backend-first changes hold the hosted frontend until backend acceptance.
+- [ ] JWT/privacy, trusted identity and conflict restrictions remain enforced.
+
+Backend procedure: [Backend-first release](../supabase/BACKEND-RELEASE.md).
 Development commits do not require production credentials or a backup rehearsal.

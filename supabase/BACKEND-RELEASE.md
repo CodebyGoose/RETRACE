@@ -1,12 +1,16 @@
 # Backend-first release to the existing Supabase project
 
-Prepared 2026-12-06 (Asia/Manila). This is the immediate release procedure; it
-supersedes historical manual-migration/backup gates in checkpoint reports.
-Production has NOT been changed. The shared database password and Vercel access
-are not required for this backend release or subsequent local `npm run dev` use.
-Team acceptance of proceeding without a verified production backup is still pending.
+Backend release procedure prepared 2026-12-06 (Asia/Manila), retained below as
+execution history. Backend PR #5 is now merged into main (`3115d3f`). The project
+developer reports successful shared Supabase deployment, regular account claim
+submission and 7/7 administrator acceptance tests. Production university ID
+verification and physical release testing are SKIPPED by team decision, not passed.
+No test identities or real item releases are requested. For current readiness and
+the final frontend deployment, use [Final frontend release](FRONTEND-RELEASE.md).
+Do not rerun the historical pre-merge queries, provisioning or physical release
+smoke procedure below merely to finish the frontend release.
 
-## Before the production merge
+## Original backend merge procedure (completed; reference only)
 
 1. In GitHub, open **CodebyGoose/RETRACE > Pull requests > New pull request**.
    Select **base: main**, **compare: Development**. Use the latest reviewed
@@ -165,13 +169,13 @@ separate, still-unverified settings; correct/verify them with an authorized oper
 when testing those features. Vercel owner access is needed only for the later live
 frontend release, not to test the updated backend from localhost.
 
-## Later hosted frontend release
+## Current hosted frontend release
 
-Only after backend verification, make a separate reviewed PR setting
-`release-status.json` to `backendReady: true`. Confirm the owner's Vercel production
-branch/target before merging that PR or promoting a build. The existing Git/build
-hold is retained throughout this backend release. Recheck the live workflow before
-lifting its operational hold. No automatic live readiness is asserted here.
+The developer's shared-backend acceptance now supports `backendReady: true` in a
+separate frontend-release candidate. Development deployment remains blocked; main
+is not merged or deployed by this preparation. Follow [FRONTEND-RELEASE.md](FRONTEND-RELEASE.md)
+for the minimal owner deployment/site check. The production ID/release scenarios
+are explicitly SKIPPED; the earlier item 5 smoke test is not a remaining gate.
 
 ## Validation and sources
 
@@ -189,8 +193,9 @@ Workflow logic is unchanged by this release preparation. Transaction/history
 rollback, replay protection, both compact SQL queries and fresh/incremental parity
 are checked in isolated PostgreSQL 17.11; see the Development release validation
 record. Previously accepted isolated integration/manual results are retained, not
-relabelled as shared-project tests. Hosted migration execution and smoke tests
-remain pending until the approved production merge.
+relabelled as shared-project tests. Shared deployment/claim/admin acceptance now
+has separate developer-reported evidence in FRONTEND-RELEASE.md; production
+identity/physical release remain SKIPPED, not passed.
 
 - [Supabase GitHub integration](https://supabase.com/docs/guides/deployment/branching/github-integration)
 - [Supabase embedded transaction warning](https://supabase.com/kb/troubleshooting/partial-migrations-and-schema-inconsistencies-from-embedded-transactions-13ae82)
