@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Bell, Plus } from 'lucide-react'
 import { Button, Img } from './ui.jsx'
 import { fetchNotifications } from '../data/notificationsApi.js'
 import { isAdmin } from '../lib/auth.js'
-import { supabase } from '../lib/supabase.js'
+import { useSession } from '../lib/Session.jsx'
+import { useRefreshable } from '../lib/useRefreshable.js'
 
 const links = [
   { to: '/home', label: 'Home', match: (p) => p === '/home' },
@@ -15,31 +16,11 @@ const links = [
 
 export function Navbar() {
   const { pathname } = useLocation()
-  const [admin, setAdmin] = useState(false)
-  const [notifications, setNotifications] = useState([])
+  const { user } = useSession()
+  const admin = isAdmin(user)
+  const updates = useRefreshable(fetchNotifications, `notifications:${user?.id}`, { enabled: Boolean(user), privateData: true })
+  const notifications = updates.data ?? []
   const [notificationsOpen, setNotificationsOpen] = useState(false)
-
-  useEffect(() => {
-    if (!supabase) return undefined
-    let active = true
-    const loadNotifications = async () => {
-      try {
-        const { data } = await supabase.auth.getUser()
-        if (!active) return
-        setAdmin(isAdmin(data.user))
-        setNotifications(await fetchNotifications())
-      } catch (error) {
-        console.error('Unable to load notifications:', error)
-      }
-    }
-
-    loadNotifications()
-    const interval = window.setInterval(loadNotifications, 30000)
-    return () => {
-      active = false
-      window.clearInterval(interval)
-    }
-  }, [])
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white">
@@ -91,7 +72,7 @@ export function Navbar() {
               type="button"
               aria-label="Notifications"
               aria-expanded={notificationsOpen}
-              onClick={() => setNotificationsOpen((open) => !open)}
+              onClick={() => { if (!notificationsOpen && user) updates.refreshIfIdle(); setNotificationsOpen((open) => !open) }}
               className="relative text-muted hover:text-ink"
             >
               <Bell size={20} />
@@ -104,7 +85,7 @@ export function Navbar() {
                   {notifications.length > 0 && <span className="text-[11px] text-muted">{notifications.length} updates</span>}
                 </div>
                 <div className="max-h-80 overflow-y-auto">
-                  {notifications.length ? notifications.map((notification) => (
+                  {!user ? <p className="px-4 py-6 text-xs text-muted">Sign in to see your updates.</p> : updates.error ? <p role="alert" className="px-4 py-4 text-xs text-red-700">Unable to load updates. <button onClick={updates.refresh} className="underline">Retry notifications</button></p> : updates.loading ? <p role="status" className="px-4 py-4 text-xs text-muted">Loading updates...</p> : notifications.length ? notifications.map((notification) => (
                     <Link
                       key={notification.id}
                       to={notification.href}
@@ -120,8 +101,8 @@ export function Navbar() {
             )}
           </div>
           <Link
-            to="/account"
-            aria-label="Your account"
+            to={user ? '/account' : '/'}
+            aria-label={user ? 'Your account' : 'Sign in'}
             className="flex size-[38px] items-center justify-center rounded-full bg-brand/70 text-xs text-white"
           >
             J

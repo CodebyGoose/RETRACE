@@ -1,0 +1,25 @@
+# Versioned hosted deployment contract. Contains no project ref, URL or secret.
+# Production auto-deployment is configured for main in the Supabase GitHub App.
+# Existing database upgrade: the single canonical incremental migration only.
+project_id = "retrace"
+
+[db]
+major_version = 17
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+enabled = false
+
+[functions.list-admin-data]
+verify_jwt = true
+
+[functions.list-users]
+verify_jwt = true
+
+[functions.delete-user]
+verify_jwt = true
+
+[functions.get-claim-evidence]
+verify_jwt = true

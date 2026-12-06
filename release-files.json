@@ -1,0 +1,16 @@
+{
+  "base": "56a3cbd40196f240caf42770b9c8f5986f3ecc45",
+  "files": [
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "README.md",
+    "release-files.json",
+    "scripts/test-claim-backend.mjs",
+    "supabase/BACKEND-RELEASE.md",
+    "supabase/DEVELOPMENT-RELEASE.md",
+    "supabase/items.sql",
+    "supabase/migrations/202611300001_secure_claim_workflow.sql",
+    "supabase/release/check-migration-history.sql",
+    "supabase/release/verify-backend-release.sql"
+  ],
+  "original_review_base": "a5eeb26c21a5fe1e669506f5a8e36b56000ef956"
+}

@@ -7,3 +7,11 @@ dist
 
 # Supabase CLI temporary files
 supabase/.temp/
+
+# Disposable local integration projects and private test output
+.integration/
+
+# Operator credentials, production backups, rosters and generated inspection exports
+.release-private/
+supabase/inspection/checkpoint6-local-results.json
+supabase/inspection/claim-workflow-q18-summary.json

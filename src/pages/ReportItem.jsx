@@ -5,6 +5,8 @@ import { Button, Card, Field, PageIntro, Select, inputClass } from '../component
 import { CATEGORIES, LOCATIONS } from '../data/items.js'
 import { createItem } from '../data/itemsApi.js'
 import { supabase } from '../lib/supabase.js'
+import { useSession } from '../lib/Session.jsx'
+import { fetchTrustedIdentity } from '../lib/sessionApi.js'
 
 const KEEP_POINTS = [
   'Main Library help desk',
@@ -41,6 +43,7 @@ const tips = [
 ]
 
 export default function ReportItem() {
+  const { user } = useSession()
   const [form, setForm] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null')
@@ -62,15 +65,15 @@ export default function ReportItem() {
   useEffect(() => () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.url)), [])
 
   useEffect(() => {
-    supabase?.auth.getUser().then(({ data }) => {
-      const metadata = data.user?.user_metadata ?? {}
-      setAccountDetails({
-        name: [metadata.first_name, metadata.last_name].filter(Boolean).join(' '),
-        email: data.user?.email ?? '',
-        studentId: metadata.student_id ?? '',
-      })
-    })
-  }, [])
+    let active = true
+    const metadata = user?.user_metadata ?? {}
+    const details = { name: [metadata.first_name, metadata.last_name].filter(Boolean).join(' '), email: user?.email ?? '', studentId: '' }
+    setAccountDetails(details)
+    if (user) fetchTrustedIdentity(user.id).then(identity => {
+      if (active) setAccountDetails({ ...details, studentId: identity?.student_id ?? '' })
+    }).catch(() => { /* Reporting remains available without a verified ID. */ })
+    return () => { active = false }
+  }, [user?.id])
 
   const found = form.type === 'found'
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
@@ -352,7 +355,7 @@ export default function ReportItem() {
                     id="studentId"
                     readOnly
                     value={accountDetails.studentId}
-                    placeholder="Student ID saved in your account"
+                    placeholder="University identity not provisioned"
                     className={`${inputClass} pr-10 text-muted`}
                   />
                   <LockKeyhole size={16} className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-muted" />

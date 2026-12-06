@@ -5,7 +5,7 @@ function requireSupabase() {
   return supabase
 }
 
-function mapItem(item) {
+export function mapItem(item) {
   return {
     ...item,
     detailPlace: item.detail_place,

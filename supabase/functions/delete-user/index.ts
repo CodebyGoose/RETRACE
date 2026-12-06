@@ -28,8 +28,11 @@ Deno.serve(async (request) => {
 
     const userClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false },
     })
-    const adminClient = createClient(supabaseUrl, serviceRoleKey)
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
     const { data: callerData, error: callerError } = await userClient.auth.getUser()
 
     if (callerError || callerData.user?.app_metadata?.role !== 'admin') {
@@ -38,7 +41,11 @@ Deno.serve(async (request) => {
 
     const body = await request.json()
     const userId = String(body.userId ?? '').trim()
-    if (!userId) return json({ error: 'A user ID is required.' }, 400)
+    // This endpoint deletes an explicitly identified account; it never accepts
+    // the obsolete student-creation payload found in the production download.
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(userId)) {
+      return json({ error: 'A valid user ID is required.' }, 400)
+    }
     if (userId === callerData.user.id) return json({ error: 'You cannot delete your own administrator account.' }, 400)
 
     const { error } = await adminClient.auth.admin.deleteUser(userId)

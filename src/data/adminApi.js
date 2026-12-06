@@ -1,7 +1,8 @@
 import { supabase } from '../lib/supabase.js'
+import { requireUser } from '../lib/sessionApi.js'
 
 export async function fetchAdminUsers() {
-  if (!supabase) throw new Error('Supabase is not configured.')
+  await requireUser(true)
 
   const { data, error } = await supabase.functions.invoke('list-users', {
     body: {},
@@ -12,7 +13,7 @@ export async function fetchAdminUsers() {
 }
 
 export async function deleteUser(userId) {
-  if (!supabase) throw new Error('Supabase is not configured.')
+  await requireUser(true)
 
   const { data, error } = await supabase.functions.invoke('delete-user', {
     body: { userId },

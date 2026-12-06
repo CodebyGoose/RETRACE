@@ -7,7 +7,18 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "assets": "node scripts/fetch-assets.mjs"
+    "assets": "node scripts/fetch-assets.mjs",
+    "test:frontend": "vitest run",
+    "check:references": "node scripts/check-frontend-references.cjs",
+    "dev:integration": "node scripts/dev-integration.mjs",
+    "test:integration-guard": "node --test scripts/integration-config.test.mjs",
+    "prepare:integration": "node scripts/prepare-local-integration.mjs",
+    "test:integration": "playwright test --config playwright.integration.config.mjs",
+    "integration:provision": "node scripts/local-integration/provision.mjs",
+    "integration:serve": "node scripts/local-integration/serve.mjs",
+    "integration:recovery": "node scripts/local-integration/recovery.mjs",
+    "check:release": "node scripts/check-release-candidate.mjs",
+    "test:deployment": "node --test scripts/deployment-policy.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
@@ -15,13 +26,19 @@
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.1.0"
+    "react-router-dom": "7.18.5"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "^4.0.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^26.1.0",
     "supabase": "^3.1.0",
     "tailwindcss": "^4.0.0",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "vitest": "4.1.12"
   }
 }

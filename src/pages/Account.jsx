@@ -5,6 +5,8 @@ import { Button, Card, Field, Img, PageIntro, Select, StatusPill, Toggle, inputC
 import { formatDate } from '../data/items.js'
 import { fetchMyItems } from '../data/itemsApi.js'
 import { supabase } from '../lib/supabase.js'
+import { useSession } from '../lib/Session.jsx'
+import { fetchTrustedIdentity } from '../lib/sessionApi.js'
 
 const DEPARTMENTS = [
   'BS Computer Engineering',
@@ -23,7 +25,7 @@ const sideLinks = [
 ]
 
 const notificationOptions = [
-  { key: 'claims', title: 'Claim updates', body: 'Get an email when there’s an update to a claim or one of your reports.' },
+  { key: 'claims', title: 'Claim updates', body: 'Save your preference for future email updates. Current claim and report updates appear in the bell menu.' },
   { key: 'matches', title: 'Possible matches', body: 'Hear when a newly reported item might be the one you’ve lost.' },
   { key: 'digest', title: 'Campus lost & found digest', body: 'Receive a weekly roundup of recently reported items.' },
 ]
@@ -32,6 +34,7 @@ const SAVED_ITEMS_KEY = 'retrace:saved-items'
 
 export default function Account() {
   const navigate = useNavigate()
+  const { user: sessionUser } = useSession()
   const { pathname } = useLocation()
   const [user, setUser] = useState(null)
   const [reports, setReports] = useState([])
@@ -43,6 +46,7 @@ export default function Account() {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [section, setSection] = useState(pathname === '/account/reports' ? 'reports' : 'profile')
+  useEffect(() => { setSection(pathname === '/account/reports' ? 'reports' : 'profile') }, [pathname])
   const [savedItems, setSavedItems] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(SAVED_ITEMS_KEY) || '[]')
@@ -52,15 +56,18 @@ export default function Account() {
   })
 
   useEffect(() => {
-    Promise.all([supabase.auth.getUser(), fetchMyItems()]).then(([{ data }, userItems]) => {
-      const currentUser = data.user
+    let active = true
+    if (!sessionUser) return
+    Promise.all([fetchMyItems(), fetchTrustedIdentity(sessionUser.id)]).then(([userItems, identity]) => {
+      if (!active) return
+      const currentUser = sessionUser
       setUser(currentUser)
       setReports(userItems)
       const metadata = currentUser?.user_metadata ?? {}
       setProfile({
         first: metadata.first_name ?? metadata.first ?? '',
         last: metadata.last_name ?? metadata.last ?? '',
-        studentId: metadata.student_id ?? '',
+        studentId: identity?.student_id ?? '',
         department: metadata.department ?? DEPARTMENTS[0],
       })
       setPrefs({
@@ -70,9 +77,10 @@ export default function Account() {
       })
     }).catch((error) => {
       console.error('Unable to load account:', error)
-      setLoadError('Unable to load your account right now.')
+      if (active) setLoadError('Unable to load your account or verified university identity right now.')
     })
-  }, [])
+    return () => { active = false }
+  }, [sessionUser?.id])
 
   const setField = (key) => (e) => {
     setSaved(false)
@@ -112,7 +120,6 @@ export default function Account() {
         data: {
           first_name: profile.first.trim(),
           last_name: profile.last.trim(),
-          student_id: profile.studentId.trim(),
           department: profile.department,
         },
       })
@@ -145,7 +152,7 @@ export default function Account() {
             </div>
             <p className="flex items-center gap-[5px] text-[11px] text-brand">
               <BadgeCheck size={14} />
-              University verified
+              {profile.studentId ? 'University identity verified' : 'University identity pending'}
             </p>
             <hr className="w-full border-line" />
             <p className="text-[11px] text-muted">Member since {user?.created_at ? formatDate(user.created_at.slice(0, 10)) : 'today'}</p>
@@ -240,7 +247,7 @@ export default function Account() {
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-[11px] text-muted" role="status">
-                {saveError ? <span className="text-red-700" role="alert">{saveError}</span> : saved ? 'Changes saved.' : 'Your contact details are never shown publicly.'}
+                {loadError ? <span className="text-red-700" role="alert">{loadError}</span> : saveError ? <span className="text-red-700" role="alert">{saveError}</span> : saved ? 'Changes saved.' : 'Your contact details are never shown publicly.'}
               </p>
               <Button type="submit" className="border-forest">Save changes</Button>
             </div>
@@ -249,7 +256,7 @@ export default function Account() {
               <Card className="flex flex-col gap-[22px] p-7">
             <div className="flex flex-col gap-[7px]">
               <h2 className="text-lg font-semibold text-ink">Notifications</h2>
-              <p className="text-xs text-muted">A helpful nudge, only when it matters.</p>
+              <p className="text-xs text-muted">Email delivery is not enabled yet. Current in-app updates appear in the bell menu.</p>
             </div>
             {notificationOptions.map((n, i) => (
               <div key={n.key} className="flex flex-col gap-[22px]">
