@@ -1,16 +1,18 @@
 # Development and release
 
-Updated 2026-12-06 (Asia/Manila). This is the current academic-project workflow.
+Updated 2026-12-07 (Asia/Manila). This is the current academic-project workflow.
 It supersedes older checkpoint instructions that made production password access,
 a full backup rehearsal or an empty Git index prerequisites for all development.
 Historical reports remain evidence; their old approval gates are not Git policy.
 
-Current phase: shared Supabase deployment and regular account claiming PASS,
-plus 7/7 administrator acceptance PASS, as reported by the project developer.
-Production ID verification and physical release are SKIPPED by team decision;
-implementation and security requirements remain intact. See [Final frontend
-release](FRONTEND-RELEASE.md) for the only remaining deployment steps. The older
-[backend procedure](BACKEND-RELEASE.md) is retained as history, not a repeat gate.
+Current phase (2026-12-07): frontend PR #6 is merged at 0985915. The developer
+reports shared Supabase deployment/claim submission PASS, 7/7 administrator
+acceptance PASS and 6/6 live website checks PASS. Production trusted-ID verification
+and physical release testing are intentionally SKIPPED, not passed. No verified
+production backup or restoration rehearsal exists. See [Final release completion](FRONTEND-RELEASE.md)
+for the full acceptance record and the sole remaining cleanup: authorized
+create-student retirement after replacement provisioning confirmation. Do not
+repeat the historical deployment steps or accepted tests below.
 
 ## Development collaboration
 
@@ -138,10 +140,9 @@ not a reason to withhold development code from GitHub.
 ## Source and privacy checks
 
 release-files.json explicitly lists the current reviewed commit set. The original
-79-file implementation allowlist remains in commit 56a3cbd. The current frontend
-candidate uses merged backend commit 3115d3f as its base rather than restaging
-implementation files. Its files are readiness configuration, status documentation,
-the PR checklist and an affected test name.
+79-file implementation allowlist remains in commit 56a3cbd. Final cleanup uses
+frontend merge 0985915 as its base rather than restaging implementation files.
+The current allowlist contains only acceptance documentation and the manifest.
 npm run check:release checks branch/base ancestry, actual candidate paths,
 current known environment/runtime secrets and generated account values, and SQL
 parity. The --staged mode checks exactly what will enter the commit. Local file

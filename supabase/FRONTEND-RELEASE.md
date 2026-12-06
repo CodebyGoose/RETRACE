@@ -1,125 +1,116 @@
-# Final production frontend release
+# Production claiming workflow release completion
 
-Updated 2026-12-06 (Asia/Manila). This is the current release status and the minimum
-remaining procedure. It supersedes the earlier backend-pending instructions.
+Updated 2026-12-07 (Asia/Manila). The backend and production frontend are released.
+The project developer completed shared Supabase and live Vercel acceptance. This
+record supersedes the earlier pending frontend-release procedure. No completed
+tests were repeated and no additional migration was executed during final cleanup.
 
 ## Acceptance record
 
-The project developer reports these results against the shared Supabase project;
-they were not independently re-executed by the agent during this preparation.
+Shared/hosted results below are project-developer reports, not independently
+re-executed agent tests. Git merge and branch synchronization were verified locally.
 
 | Scope | Status / evidence |
 | --- | --- |
 | Shared Supabase deployment | PASS, developer reported |
 | Regular account ownership claim submission | PASS, developer reported |
-| Administrator acceptance tests | 7/7 PASS, developer reported; individual case details were not supplied |
-| Production trusted university ID verification | SKIPPED by explicit team decision; not passed |
-| Production physical item release | SKIPPED by explicit team decision; not passed |
-| Isolated physical release / identity security scenarios | Previously accepted integration and manual acceptance PASS; retained, not rerun |
-| Hosted frontend deployment and final site smoke check | PENDING owner deployment |
+| Shared administrator acceptance | 7/7 PASS, developer reported; individual case details were not supplied |
+| Production frontend release | Working, developer reported; GitHub PR #6 merge independently verified |
+| Live Vercel website acceptance | 6/6 PASS, developer reported; cases below |
+| Production trusted university ID verification | INTENTIONALLY SKIPPED by team decision; not passed |
+| Production physical item release | INTENTIONALLY SKIPPED by team decision; not passed |
+| Isolated identity/release integration and manual acceptance | Previously accepted PASS; retained, not rerun |
+| Production backup / restoration | NO VERIFIED production backup or production restoration rehearsal; limitation remains |
 
-No production test identities were provisioned or items released by the agent.
-The complete release RPC, trusted-identity checks, conflict restrictions, audit
-logging and atomic competing-claim resolution remain unchanged. Skipping hosted
-repetition does not waive these controls. Actual future collections still require
-independently verified identities and physical ID inspection; no metadata backfill,
-blank-ID bypass or artificial release is permitted. Hosted physical release remains
-an explicitly accepted verification gap. No additional production ID/release test
-or test-identity provisioning is required to publish this frontend.
+Live website checks, all PASS on https://retrace-nine.vercel.app/:
 
-## Prepared changes and branch state
+1. Browse Items loads correctly.
+2. Regular account login works.
+3. My Claims displays existing claims and statuses.
+4. Admin Dashboard loads correctly.
+5. Approved claims appear in the collection queue.
+6. Notifications display correctly.
 
-- Backend PR #5 merged into main at `3115d3f`; its tree matched Development.
-- Development and local main were fast-forwarded to that existing merge before
-  preparing this follow-up. No teammate code was overwritten or main pushed.
-- `release-status.json` now has `backendReady: true` in the frontend-release
-  candidate. Main retains its existing hold until the reviewed PR is merged.
-- `vercel.json` and both build guards continue to block Development deployments.
-  The reviewed main build becomes eligible; this is not proof of a hosted deployment.
-- This release adds no migration, changes no SQL/RPC/Edge Function implementation,
-  and requires no repeated database migration or old inspection queries.
-- The existing production backup/restore limitation remains documented; no new
-  backup/password gate is introduced for this frontend-only release.
+No personal records, IDs or credentials are included in this record. The agent did
+not provision production identities, release items, invoke hosted functions or
+modify production accounts/settings/data during cleanup. Prior isolated acceptance
+is not relabelled as production physical release verification.
 
-## Minimum remaining steps
+## Repository and release state
 
-1. **Owner confirms the Vercel target.** In the RETRACE Vercel project, open
-   **Settings > Environments > Production > Branch Tracking** and confirm `main`
-   (older layouts: Git > Production Branch). Keep its existing production Supabase
-   URL/public browser key, root directory and repository build configuration. No
-   secrets need to be shared. Only investigate environment configuration if the
-   production build/site reports a specific problem; do not repeat the old audit.
-2. **Review and merge the frontend-only PR.** GitHub repository
-   `CodebyGoose/RETRACE` > Pull requests > New pull request, base `main`, compare
-   `Development`. Title: `Release verified claiming frontend`. Confirm that the
-   diff contains only release state/docs/test naming/allowlist and no migrations,
-   function changes or personal data. Retain the explicit production ID/release
-   SKIPPED decision in the PR. Merge only after the owner's target confirmation
-   and normal team review. This preparation does not merge or deploy production.
-3. **Owner checks Vercel deployment.** On Deployments, find the resulting main
-   merge commit, wait for Production / Ready and confirm the live domain uses that
-   commit. If Git integration does not start a build, the owner deploys that same
-   reviewed main commit with Production settings. Do not promote a Development
-   artifact or an old preview with different Supabase environment variables.
-   Supabase's main job may run again and should skip the already recorded migration;
-   do not run SQL manually or manufacture a second migration version.
-4. **Brief live-site check, no new records.** Hard refresh
-   `https://retrace-nine.vercel.app/`, then check public Browse/search/item details,
-   sign in with an existing account, open its existing claim status/notifications,
-   and open the already-tested administrator queues/evidence with an authorized
-   account. Confirm navigation and no failed API calls. Do not repeat claim
-   submissions, create identities or release items. End the old-frontend workflow
-   hold once the correct frontend is live and this check passes.
-5. **Synchronize Development after the PR merge.** From a clean official checkout:
+- Backend PR #5 merged at `3115d3f`; frontend PR #6 merged at
+  `0985915fce683047583a3a2bed497461b94e4155`.
+- Local main and Development were fast-forwarded to the frontend merge without
+  conflicts, resets or overwriting teammate work. The final documentation-only
+  cleanup is recorded on Development, which includes all of main. Main is not
+  pushed by this cleanup to avoid an unnecessary production redeployment.
+- `backendReady: true` remains in place. Automatic Development frontend deployment
+  remains disabled. No application, SQL, migration or Edge Function code changes
+  are part of final cleanup.
+- No completed browser, backend or integration tests are rerun. Only documentation
+  privacy/allowlist, SQL parity preservation and Git diff checks are performed.
+- A later routine reviewed documentation PR can carry this final record to main;
+  it is not a dependency for using the already deployed feature. Fast-forward
+  Development after that merge as usual; never force-push for identical hashes.
 
-   ```powershell
-   git fetch origin main Development
-   git switch main
-   git merge --ff-only origin/main
-   git switch Development
-   git merge --ff-only origin/main
-   git push origin Development
-   ```
+## Security and accepted limitations
 
-   If either fast-forward fails because of new teammate work, stop and integrate
-   that work normally; never reset or force-push. Development deployment stays
-   disabled, so this synchronization must not publish a frontend.
+The complete physical-release implementation remains intact: trusted university
+identity storage, nonblank/correct ID verification, current administrator role
+checks, conflict restrictions, custody prerequisites, audit logging and atomic
+competing-claim resolution. Intentionally skipping repeated production testing
+waives none of these runtime requirements. Future real collections still require
+independent identity provisioning and physical university ID inspection. Missing
+trusted identity must continue to block release; no metadata backfill or bypass.
+No test identities or artificial handovers are requested for release completion.
 
-## Remaining legacy endpoint retirement
+Production identity/release behavior is an accepted verification gap despite the
+retained isolated evidence. There is NO verified production backup or rehearsed
+production restore. Previously preserved local snapshots/synthetic recovery
+archives are not production backups. This cleanup does not claim otherwise or
+introduce a new backup rehearsal gate. Preserve all existing users, reports,
+claims, evidence and audit records. Future higher-risk database work should revisit
+recovery planning; never reset the shared database or erase histories to recover.
 
-`create-student` is absent from the configured deployment set and has no caller
-in current frontend/scripts. No external callers are known to the project owner.
-Omission does not delete its existing hosted deployment; retirement is NOT yet
-recorded as complete. Dashboard **Authentication > Users > Add user** replaces
-account creation; existing accounts must not be recreated. Trusted collection
-identity provisioning remains separate and is unnecessary for this release test.
+## Outstanding operator action: retire create-student safely
 
-An operator with permission should retire only the obsolete `create-student`
-function after confirming that replacement provisioning is available. Use
-**Edge Functions > create-student > Details > Delete function**, or its action
-menu. Keep the corrected `delete-user` function; it is not a provisioning endpoint.
-This is endpoint retirement, not deletion of existing users, reports or evidence.
-The agent has not invoked or removed hosted functions. Retirement remains required
-release cleanup; do not mark it completed simply because the frontend is deployed.
-It is not a build dependency and does not require retesting physical release or
-changing the frontend. Record completion with the deployed function name, without keys
-or personal information. If permission is unavailable, hand just this action to
-the owner and keep the obsolete endpoint unused pending removal.
+Retirement is NOT confirmed complete and is not performed by this cleanup.
+The current reviewed frontend/scripts have no create-student caller, and the owner
+previously knew of no external callers. Removing its Git/config entry does not
+remove the already hosted endpoint. Keep the corrected delete-user and the other
+three configured functions. No migration or frontend rebuild is needed to retire
+only this obsolete endpoint.
 
-## Validation for this preparation
+1. **Verify replacement provisioning with an authorized operator.** Open Supabase
+   **Authentication > Users > Add user > Create new user** (label may be Create
+   user). Confirm the operator has the necessary permission and that account
+   creation through this Dashboard workflow has succeeded. Reuse an existing
+   legitimate successful provisioning record/confirmation; merely seeing the Add
+   user button is not functional proof. If no such evidence exists, verify on the
+   next legitimate account provisioning and keep retirement pending until then.
+   Do not create/delete test accounts or recreate existing students for cleanup.
+   This verifies Auth account creation, not trusted-ID provisioning or release.
+2. Confirm no new team/external caller depends on create-student; use the already
+   reviewed source/config archive rather than another production audit. No tokens,
+   request bodies, passwords or personal user records should be copied to Git/chat.
+3. Once replacement availability and callers are confirmed, an operator authorized
+   to retire the endpoint opens **Edge Functions > create-student > Details >
+   Delete function** (or its action menu). Confirm the exact slug `create-student`
+   and delete ONLY that function. Do not delete users, rows, Storage objects,
+   delete-user, list-users, list-admin-data or get-claim-evidence. Do not redeploy
+   the old creation implementation as a fallback.
+4. Confirm create-student is absent from the deployed-functions list and record
+   the retirement date/operator confirmation without personal information. No
+   invocation or synthetic account is needed. If permissions are missing, hand
+   only this action to the project owner; do not claim retirement completed.
 
-Only the affected deployment gate and production build are rerun; previous backend,
-frontend workflow, isolated browser and manual acceptance results are retained.
-Executed locally on 2026-12-06:
+The feature's shared/live acceptance is complete within the stated test scope.
+Legacy endpoint retirement remains the outstanding release cleanup action.
 
-| Check | Result |
-| --- | --- |
-| Deployment policy tests | 6/6 PASS, including blocked Development and eligible main |
-| Actual production build wrapper with simulated Vercel main/production settings | PASS, exit 0; local build only |
-| Explicit release allowlist/known credential scan and SQL parity | PASS |
-| git diff --check | PASS |
+## Retained local validation (not rerun during final cleanup)
 
-No shared database or hosted function was contacted by these local checks.
-Workflow/backend/browser suites were not unnecessarily repeated.
-
-Reference: [Vercel Git deployment and branch tracking](https://vercel.com/docs/git).
+2026-12-06 frontend preparation: deployment-policy tests 6/6 PASS; actual production
+build wrapper PASS under simulated Vercel main/production settings; explicit
+candidate/known-credential scan, SQL parity and diff checks PASS. Earlier isolated
+backend groups 34/34 PASS on PostgreSQL 17.11 and accepted isolated browser/manual
+results remain in the previous checkpoint reports.

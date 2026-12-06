@@ -1,12 +1,7 @@
 {
-  "base": "3115d3f73edcc2b74045543ffa25844259b5bb2b",
+  "base": "0985915fce683047583a3a2bed497461b94e4155",
   "files": [
-    ".github/PULL_REQUEST_TEMPLATE.md",
-    "README.md",
     "release-files.json",
-    "release-status.json",
-    "scripts/deployment-policy.test.mjs",
-    "supabase/BACKEND-RELEASE.md",
     "supabase/CLAIM-WORKFLOW-CHECKPOINT-6.md",
     "supabase/DEVELOPMENT-RELEASE.md",
     "supabase/FRONTEND-RELEASE.md"
