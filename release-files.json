@@ -1,16 +1,15 @@
 {
-  "base": "56a3cbd40196f240caf42770b9c8f5986f3ecc45",
+  "base": "3115d3f73edcc2b74045543ffa25844259b5bb2b",
   "files": [
     ".github/PULL_REQUEST_TEMPLATE.md",
     "README.md",
     "release-files.json",
-    "scripts/test-claim-backend.mjs",
+    "release-status.json",
+    "scripts/deployment-policy.test.mjs",
     "supabase/BACKEND-RELEASE.md",
+    "supabase/CLAIM-WORKFLOW-CHECKPOINT-6.md",
     "supabase/DEVELOPMENT-RELEASE.md",
-    "supabase/items.sql",
-    "supabase/migrations/202611300001_secure_claim_workflow.sql",
-    "supabase/release/check-migration-history.sql",
-    "supabase/release/verify-backend-release.sql"
+    "supabase/FRONTEND-RELEASE.md"
   ],
   "original_review_base": "a5eeb26c21a5fe1e669506f5a8e36b56000ef956"
 }

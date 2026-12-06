@@ -2,7 +2,8 @@
 > Production credentials and a verified backup are not prerequisites for committing
 > or pushing Development. Main remains a separate, team-approved release gate.
 > Historical checkpoint reports retain the previously accepted implementation/test evidence.
-> For the existing shared database, use [Backend-first release](supabase/BACKEND-RELEASE.md).
+> Shared backend deployment and claim/admin acceptance are reported successful.
+> Follow [Final frontend release](supabase/FRONTEND-RELEASE.md); production physical release testing is explicitly skipped.
 
 # RETRACE
 
