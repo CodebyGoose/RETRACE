@@ -1,7 +1,10 @@
-Current release status (2026-12-06): shared deployment/regular claim submission
-and 7/7 admin acceptance PASS are developer-reported. Production trusted-ID and
-physical release testing are SKIPPED, not passed. See FRONTEND-RELEASE.md.
-The isolated checkpoint evidence below is historical and remains unchanged.
+Final release status (2026-12-07): frontend PR #6 is merged at 0985915.
+Developer-reported acceptance: shared Supabase deployment/regular claim submission
+PASS, shared administrator tests 7/7 PASS, live website tests 6/6 PASS. Production
+trusted-ID and physical release testing are INTENTIONALLY SKIPPED, not passed.
+No verified production backup/restore exists. See FRONTEND-RELEASE.md for all six
+live cases and pending create-student retirement. Historical isolated evidence
+below is retained and no tests are repeated during final cleanup.
 
 Checkpoint 6 - real isolated integration PASS; production rollout pending review
 ===============================================================================

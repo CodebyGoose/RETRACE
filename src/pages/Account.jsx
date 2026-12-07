@@ -7,6 +7,7 @@ import { fetchMyItems } from '../data/itemsApi.js'
 import { supabase } from '../lib/supabase.js'
 import { useSession } from '../lib/Session.jsx'
 import { fetchTrustedIdentity } from '../lib/sessionApi.js'
+import { getInitials } from '../lib/profile.js'
 
 const DEPARTMENTS = [
   'BS Computer Engineering',
@@ -87,7 +88,7 @@ export default function Account() {
     setProfile((p) => ({ ...p, [key]: e.target.value }))
   }
 
-  const initials = ((profile.first[0] ?? '') + (profile.last[0] ?? '')).toUpperCase() || 'U'
+  const initials = getInitials(profile.first, profile.last, sessionUser?.email)
 
   const updatePreference = async (key) => {
     const previous = prefs
