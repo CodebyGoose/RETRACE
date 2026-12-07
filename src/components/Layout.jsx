@@ -4,6 +4,7 @@ import { Bell, Plus } from 'lucide-react'
 import { Button, Img } from './ui.jsx'
 import { fetchNotifications } from '../data/notificationsApi.js'
 import { isAdmin } from '../lib/auth.js'
+import { getInitials } from '../lib/profile.js'
 import { useSession } from '../lib/Session.jsx'
 import { useRefreshable } from '../lib/useRefreshable.js'
 
@@ -17,6 +18,8 @@ const links = [
 export function Navbar() {
   const { pathname } = useLocation()
   const { user } = useSession()
+  const metadata = user?.user_metadata ?? {}
+  const initials = getInitials(metadata.first_name ?? metadata.first, metadata.last_name ?? metadata.last, user?.email)
   const admin = isAdmin(user)
   const updates = useRefreshable(fetchNotifications, `notifications:${user?.id}`, { enabled: Boolean(user), privateData: true })
   const notifications = updates.data ?? []
@@ -105,7 +108,7 @@ export function Navbar() {
             aria-label={user ? 'Your account' : 'Sign in'}
             className="flex size-[38px] items-center justify-center rounded-full bg-brand/70 text-xs text-white"
           >
-            J
+            {initials}
           </Link>
         </div>
       </div>
